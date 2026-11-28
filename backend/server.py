@@ -35,7 +35,7 @@ VOICE_DIR = DATA_DIR / "voice_notes"
 for d in (GARMIN_CACHE_DIR, BRIEF_CACHE_DIR, VOICE_DIR):
     d.mkdir(parents=True, exist_ok=True)
 
-app = FastAPI(title="MyDaily Personal Backend", version="1.8.0")
+app = FastAPI(title="MyDaily Personal Backend", version="1.9.0")
 
 app.add_middleware(
     CORSMiddleware,
@@ -126,7 +126,7 @@ def ping(request: Request) -> dict[str, Any]:
     return {
         "ok": True,
         "service": "MyDaily Backend",
-        "version": "1.8.0",
+        "version": "1.9.0",
         "auth_required": bool(expected),
         "token_valid": token_ok,
         "server_time": datetime.now(CN_TZ).strftime("%Y-%m-%d %H:%M:%S"),

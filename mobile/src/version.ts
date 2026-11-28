@@ -1,4 +1,4 @@
-export const APP_VERSION = '1.8.0';
+export const APP_VERSION = '1.9.0';
 
 export interface ChangelogEntry {
   version: string;
@@ -8,6 +8,16 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG_HISTORY: ChangelogEntry[] = [
+  {
+    version: '1.9.0',
+    date: '2026-11-28',
+    title: '新增 Subfolio 付费订阅管家与 iCloud 云存储',
+    changes: [
+      '支持记录订阅日期/周期/分类，自动推算下次续费日、月均总支出与分类占比',
+      '支持提前 1/3/5/7 天锁屏提醒，临期续费自动在首页「今天的重点」预警',
+      '真实 iCloud 账户实时同步（换机自动恢复）+ 支持导出/导入 iCloud 云盘备份文件',
+    ],
+  },
   {
     version: '1.8.0',
     date: '2026-11-28',

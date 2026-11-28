@@ -311,6 +311,32 @@ export interface GarminWorkoutDetail {
   };
 }
 
+export type SubscriptionCategory =
+  | 'cloud'
+  | 'ai'
+  | 'learning'
+  | 'social'
+  | 'music_video'
+  | 'fitness'
+  | 'other';
+
+export type BillingCycle = 'weekly' | 'monthly' | 'quarterly' | 'semiannual' | 'yearly';
+
+export type SubscriptionCurrency = 'CNY' | 'USD' | 'HKD';
+
+export interface SubscriptionItem {
+  id: string;
+  icloudReminderId?: string | null;
+  name: string;
+  price: number;
+  currency: SubscriptionCurrency;
+  cycle: BillingCycle;
+  startDate: string; // YYYY-MM-DD
+  remindDaysBefore: number;
+  category: SubscriptionCategory;
+  notes?: string;
+}
+
 export interface DailyBriefData {
   source: 'gemini' | 'rule_engine';
   headline: string;

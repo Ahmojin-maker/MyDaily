@@ -23,7 +23,7 @@ import Animated, {
   withSpring,
 } from 'react-native-reanimated';
 
-export type NavTabKey = 'today' | 'todos' | 'voice' | 'health';
+export type NavTabKey = 'today' | 'todos' | 'subs' | 'voice' | 'health';
 
 interface TabConfig {
   key: NavTabKey;
@@ -39,6 +39,7 @@ interface Props {
   onSelectTab: (tab: NavTabKey) => void;
   eventsCount: number;
   incompleteCount: number;
+  dueSubsCount?: number;
 }
 
 const SPRING_CONFIG = {
@@ -106,6 +107,7 @@ export const LiquidGlassTabBar: React.FC<Props> = ({
   onSelectTab,
   eventsCount,
   incompleteCount,
+  dueSubsCount = 0,
 }) => {
   const canUseNativeLiquidGlass =
     Platform.OS === 'ios' &&
@@ -126,6 +128,14 @@ export const LiquidGlassTabBar: React.FC<Props> = ({
       activeIcon: 'checkbox',
       inactiveIcon: 'checkbox-outline',
       badgeCount: incompleteCount,
+    },
+    {
+      key: 'subs',
+      label: '订阅',
+      activeIcon: 'card',
+      inactiveIcon: 'card-outline',
+      badgeCount: dueSubsCount,
+      activeTint: '#0284C7',
     },
     {
       key: 'voice',

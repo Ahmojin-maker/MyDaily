@@ -135,6 +135,9 @@ export async function syncAppleCalendarAndReminders(dateStr: string): Promise<Ap
     if (remindersGranted) {
       const reminderCalendars = await Calendar.getCalendars(Calendar.EntityTypes.REMINDER);
       for (const rCal of reminderCalendars) {
+        if (rCal.title === 'MyDaily 订阅管家') {
+          continue;
+        }
         // Fetch incomplete reminders + completed ones overlapping today
         const incomplete = await rCal.listReminders(null, null, Calendar.ReminderStatus.INCOMPLETE);
         const completedToday = await rCal.listReminders(start, end, Calendar.ReminderStatus.COMPLETED);

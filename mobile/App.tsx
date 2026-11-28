@@ -39,6 +39,7 @@ import type {
   AppleReminderItem,
   DailyBriefData,
   GarminDailyData,
+  SubscriptionItem,
   VoiceActionItem,
   VoiceNoteItem,
 } from './src/types';
@@ -59,7 +60,13 @@ import { VoiceMemoSection } from './src/components/VoiceMemoSection';
 import { SettingsModal } from './src/components/SettingsModal';
 import { LiquidGlassTabBar, type NavTabKey } from './src/components/LiquidGlassTabBar';
 import { SpringPressable } from './src/components/SpringPressable';
+import { SubscriptionsView } from './src/components/SubscriptionsView';
 import { WorkoutDetailModal } from './src/components/WorkoutDetailModal';
+import {
+  CURRENCY_META,
+  computeNextBilling,
+  loadAndSyncSubscriptions,
+} from './src/services/subscriptionSync';
 
 const LAYOUT_SPRING = LinearTransition.springify().damping(22).stiffness(260);
 const ENTER_SPRING = (delayMs = 0) =>
@@ -81,6 +88,8 @@ function DashboardScreen() {
   const [health, setHealth] = useState<GarminDailyData | null>(null);
   const [events, setEvents] = useState<AppleEventItem[]>([]);
   const [reminders, setReminders] = useState<AppleReminderItem[]>([]);
+  const [subscriptions, setSubscriptions] = useState<SubscriptionItem[]>([]);
+  const [icloudSubSynced, setIcloudSubSynced] = useState<boolean>(false);
   const [voiceNotes, setVoiceNotes] = useState<VoiceNoteItem[]>([]);
   const [brief, setBrief] = useState<DailyBriefData | null>(null);
 
@@ -121,15 +130,18 @@ function DashboardScreen() {
       try {
         if (!forceRefresh) setLoading(true);
 
-        const [appleRes, garminRes, vNotes] = await Promise.all([
+        const [appleRes, garminRes, vNotes, subRes] = await Promise.all([
           syncAppleCalendarAndReminders(dateStr),
           fetchGarminDaily(dateStr, forceRefresh),
           fetchVoiceNotes(dateStr),
+          loadAndSyncSubscriptions(),
         ]);
 
         setEvents(appleRes.events);
         setReminders(appleRes.reminders);
         setVoiceNotes(vNotes);
+        setSubscriptions(subRes.items);
+        setIcloudSubSynced(subRes.icloudSynced);
         setHealth(garminRes.data);
 
         if (garminRes.error) {
@@ -246,12 +258,30 @@ function DashboardScreen() {
     }
   };
 
+  const upcomingAlertSubs = useMemo(() => {
+    return subscriptions
+      .map((s) => ({ ...s, ...computeNextBilling(s.startDate, s.cycle) }))
+      .filter((s) => s.daysRemaining <= s.remindDaysBefore)
+      .sort((a, b) => a.daysRemaining - b.daysRemaining);
+  }, [subscriptions]);
+
   const priorityItems = useMemo(() => {
     const incompleteRems = reminders.filter((r) => !r.completed);
     const list: Array<
       | { kind: 'event'; time: string; title: string; sub: string; raw: AppleEventItem }
       | { kind: 'reminder'; time: string; title: string; sub: string; raw: AppleReminderItem }
+      | { kind: 'sub'; time: string; title: string; sub: string }
     > = [];
+
+    for (const sub of upcomingAlertSubs.slice(0, 2)) {
+      const sym = CURRENCY_META[sub.currency]?.symbol || '¥';
+      list.push({
+        kind: 'sub',
+        time: sub.daysRemaining === 0 ? '今天' : `${sub.daysRemaining}天后`,
+        title: `💳 ${sub.name} 即将续费 (${sym}${sub.price})`,
+        sub: `续费日 ${sub.nextDateStr} · 如不再使用请及时取消自动扣费`,
+      });
+    }
 
     for (const ev of events.slice(0, 2)) {
       list.push({
@@ -271,8 +301,8 @@ function DashboardScreen() {
         raw: rem,
       });
     }
-    return list.slice(0, 4);
-  }, [events, reminders]);
+    return list.slice(0, 5);
+  }, [events, reminders, upcomingAlertSubs]);
 
   const timelineBlocks = useMemo(() => {
     const blocks: Array<{
@@ -544,6 +574,8 @@ function DashboardScreen() {
                       onPress={() => {
                         if (item.kind === 'reminder') {
                           handleToggleReminder(item.raw);
+                        } else if (item.kind === 'sub') {
+                          setActiveTab('subs');
                         }
                       }}
                     >
@@ -709,6 +741,19 @@ function DashboardScreen() {
           </Animated.View>
         )}
 
+        {activeTab === 'subs' && (
+          <Animated.View key="subs" entering={ENTER_SPRING(0)} layout={LAYOUT_SPRING}>
+            <SubscriptionsView
+              items={subscriptions}
+              icloudSynced={icloudSubSynced}
+              onChangeItems={(next, synced) => {
+                setSubscriptions(next);
+                if (synced !== undefined) setIcloudSubSynced(synced);
+              }}
+            />
+          </Animated.View>
+        )}
+
         {activeTab === 'voice' && (
           <Animated.View key={`voice-${dateStr}`} entering={ENTER_SPRING(0)} layout={LAYOUT_SPRING}>
             <VoiceMemoSection
@@ -740,6 +785,7 @@ function DashboardScreen() {
         onSelectTab={setActiveTab}
         eventsCount={events.length}
         incompleteCount={incompleteCount}
+        dueSubsCount={upcomingAlertSubs.length}
       />
 
       {/* Quick Add Apple Reminder Modal (Fade Backdrop + iOS Spring Sheet) */}
