@@ -15,10 +15,10 @@ const BRIEF_CACHE_PREFIX = 'mydaily_brief_cache_';
 
 const ENV_TUNNEL_URL = (process.env.EXPO_PUBLIC_API_URL || '').trim().replace(/\/+$/, '');
 const ENV_API_TOKEN = (process.env.EXPO_PUBLIC_API_TOKEN || '').trim();
+export const CLOUD_RENDER_URL = 'https://mydaily-backend.onrender.com';
 
 export const DEFAULT_SERVER_URL =
-  ENV_TUNNEL_URL ||
-  (Platform.OS === 'web' ? 'http://127.0.0.1:8000' : 'http://172.17.108.5:8000');
+  ENV_TUNNEL_URL || CLOUD_RENDER_URL;
 
 export async function getServerUrl(): Promise<string> {
   try {

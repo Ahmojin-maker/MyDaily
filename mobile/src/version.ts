@@ -1,4 +1,4 @@
-export const APP_VERSION = '1.5.0';
+export const APP_VERSION = '1.5.1';
 
 export interface ChangelogEntry {
   version: string;
@@ -8,6 +8,15 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG_HISTORY: ChangelogEntry[] = [
+  {
+    version: '1.5.1',
+    date: '2026-11-28',
+    title: '修复云端容器依赖与内置默认云地址',
+    changes: [
+      '补齐 requirements.txt 中的 python-multipart 依赖，修复 Render 部署启动',
+      '内置 https://mydaily-backend.onrender.com 为默认云端地址',
+    ],
+  },
   {
     version: '1.5.0',
     date: '2026-11-28',

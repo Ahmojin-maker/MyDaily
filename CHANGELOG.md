@@ -4,6 +4,13 @@
 
 ---
 
+## [v1.5.1] - 2026-11-28
+### 修复与优化
+- **修复云端 Docker 容器启动依赖**：在 `backend/requirements.txt` 中补齐语音上传所需的 `python-multipart` 依赖，解决 Render 容器启动报错。
+- **内置专属云端默认地址**：将 `https://mydaily-backend.onrender.com` 设为手机端默认云服务地址（仍可在设置中随时改回闲置电脑本地地址）。
+
+---
+
 ## [v1.5.0] - 2026-11-28
 ### 新增
 - **海外免费云容器一键部署包（Render Docker）**：新增根目录 `Dockerfile`、`.dockerignore` 与 `render.yaml`（默认新加坡节点，兼顾国内 5G 访问速度与直连佳明中国区 + Google AI Studio）。
