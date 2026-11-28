@@ -25,6 +25,7 @@ import { SpringPressable } from './SpringPressable';
 interface Props {
   health: GarminDailyData | null;
   onRefreshHealth?: () => void;
+  onOpenWorkoutDetail?: (activityId: string) => void;
 }
 
 const ZONE_COLORS: Record<number, string> = {
@@ -51,15 +52,16 @@ function workoutIconName(typeKey: string): keyof typeof Ionicons.glyphMap {
   return 'fitness';
 }
 
-const WorkoutRow: React.FC<{ w: GarminWorkoutItem; isToday: boolean; showBorder: boolean }> = ({
-  w,
-  isToday,
-  showBorder,
-}) => {
+const WorkoutRow: React.FC<{
+  w: GarminWorkoutItem;
+  isToday: boolean;
+  showBorder: boolean;
+  onOpenDetail?: (id: string) => void;
+}> = ({ w, isToday, showBorder, onOpenDetail }) => {
   const hasDetails =
     (w.hr_zones && w.hr_zones.length > 0) ||
     (w.strength_sets && w.strength_sets.length > 0);
-  const [open, setOpen] = useState(isToday && hasDetails);
+  const [open, setOpen] = useState(false);
 
   return (
     <Animated.View
@@ -70,8 +72,10 @@ const WorkoutRow: React.FC<{ w: GarminWorkoutItem; isToday: boolean; showBorder:
         style={styles.workoutRow}
         scaleDown={0.985}
         onPress={() => {
-          if (hasDetails) {
-            Haptics.selectionAsync().catch(() => {});
+          Haptics.selectionAsync().catch(() => {});
+          if (onOpenDetail && w.id) {
+            onOpenDetail(w.id);
+          } else if (hasDetails) {
             setOpen((v) => !v);
           }
         }}
@@ -97,13 +101,7 @@ const WorkoutRow: React.FC<{ w: GarminWorkoutItem; isToday: boolean; showBorder:
                 {w.date.slice(5)} {w.start_time}
               </Text>
             )}
-            {hasDetails && (
-              <Ionicons
-                name={open ? 'chevron-up' : 'chevron-down'}
-                size={15}
-                color="#A1A1AA"
-              />
-            )}
+            <Ionicons name="chevron-forward" size={16} color="#94A3B8" />
           </View>
           <Text style={styles.workoutSummary}>{w.summary_line}</Text>
           {(w.max_hr || w.training_load || w.vo2max) && (
@@ -184,7 +182,11 @@ const WorkoutRow: React.FC<{ w: GarminWorkoutItem; isToday: boolean; showBorder:
   );
 };
 
-export const HealthDetailView: React.FC<Props> = ({ health, onRefreshHealth }) => {
+export const HealthDetailView: React.FC<Props> = ({
+  health,
+  onRefreshHealth,
+  onOpenWorkoutDetail,
+}) => {
   const [weightModalOpen, setWeightModalOpen] = useState(false);
   const [weightInput, setWeightInput] = useState('');
   const [syncShortcut, setSyncShortcut] = useState(true);
@@ -334,11 +336,11 @@ export const HealthDetailView: React.FC<Props> = ({ health, onRefreshHealth }) =
         </Text>
       </View>
 
-      {/* 3. Garmin Workouts (Expandable HR Zones + Strength Exercise Sets) */}
+      {/* 3. Garmin Workouts (Tap to open Full GPS Route + Splits + Curves Detail Modal) */}
       <View style={styles.card}>
         <View style={styles.titleRow}>
           <Ionicons name="barbell" size={18} color="#4F46E5" />
-          <Text style={styles.cardTitle}>佳明运动记录（点击展开心率区间/组数）</Text>
+          <Text style={styles.cardTitle}>佳明运动记录（点击查看路线/分段/曲线）</Text>
         </View>
         {workoutsList.length === 0 ? (
           <Text style={styles.footnote}>暂无近期运动记录，戴佳明跑步或健身后会自动同步过来</Text>
@@ -349,6 +351,7 @@ export const HealthDetailView: React.FC<Props> = ({ health, onRefreshHealth }) =
               w={w}
               isToday={w.date === health.date}
               showBorder={idx > 0}
+              onOpenDetail={onOpenWorkoutDetail}
             />
           ))
         )}

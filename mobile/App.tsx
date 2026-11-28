@@ -59,6 +59,7 @@ import { VoiceMemoSection } from './src/components/VoiceMemoSection';
 import { SettingsModal } from './src/components/SettingsModal';
 import { LiquidGlassTabBar, type NavTabKey } from './src/components/LiquidGlassTabBar';
 import { SpringPressable } from './src/components/SpringPressable';
+import { WorkoutDetailModal } from './src/components/WorkoutDetailModal';
 
 const LAYOUT_SPRING = LinearTransition.springify().damping(22).stiffness(260);
 const ENTER_SPRING = (delayMs = 0) =>
@@ -90,6 +91,7 @@ function DashboardScreen() {
   const [syncHint, setSyncHint] = useState<string>('');
 
   const [settingsOpen, setSettingsOpen] = useState<boolean>(false);
+  const [selectedWorkoutId, setSelectedWorkoutId] = useState<string | null>(null);
   const [addTodoOpen, setAddTodoOpen] = useState<boolean>(false);
   const [newTodoTitle, setNewTodoTitle] = useState<string>('');
   const [newTodoTime, setNewTodoTime] = useState<string>('');
@@ -281,6 +283,7 @@ function DashboardScreen() {
       title: string;
       subtitle?: string;
       kind: 'event' | 'voice' | 'reminder' | 'workout';
+      workoutId?: string;
       reminderRef?: AppleReminderItem;
     }> = [];
 
@@ -293,6 +296,7 @@ function DashboardScreen() {
         title: `🏃 ${w.name}`,
         subtitle: w.summary_line,
         kind: 'workout',
+        workoutId: w.id,
       });
     }
 
@@ -601,7 +605,11 @@ function DashboardScreen() {
                         scaleDown={0.98}
                         onPress={() => {
                           if (b.kind === 'voice') setActiveTab('voice');
-                          if (b.kind === 'workout') setActiveTab('health');
+                          if (b.kind === 'workout' && b.workoutId) {
+                            setSelectedWorkoutId(b.workoutId);
+                          } else if (b.kind === 'workout') {
+                            setActiveTab('health');
+                          }
                           if (b.kind === 'reminder' && b.reminderRef) {
                             handleToggleReminder(b.reminderRef);
                           }
@@ -717,7 +725,11 @@ function DashboardScreen() {
 
         {activeTab === 'health' && (
           <Animated.View key={`health-${dateStr}`} entering={ENTER_SPRING(0)} layout={LAYOUT_SPRING}>
-            <HealthDetailView health={health} onRefreshHealth={() => loadAll(true)} />
+            <HealthDetailView
+              health={health}
+              onRefreshHealth={() => loadAll(true)}
+              onOpenWorkoutDetail={(id) => setSelectedWorkoutId(id)}
+            />
           </Animated.View>
         )}
       </ScrollView>
@@ -798,6 +810,12 @@ function DashboardScreen() {
         visible={settingsOpen}
         onClose={() => setSettingsOpen(false)}
         onSaved={() => loadAll(true)}
+      />
+
+      {/* Full Garmin Workout Analytics PageSheet Modal */}
+      <WorkoutDetailModal
+        activityId={selectedWorkoutId}
+        onClose={() => setSelectedWorkoutId(null)}
       />
     </SafeAreaView>
   );

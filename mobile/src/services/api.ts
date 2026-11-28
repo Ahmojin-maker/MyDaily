@@ -5,6 +5,7 @@ import type {
   AppleReminderItem,
   DailyBriefData,
   GarminDailyData,
+  GarminWorkoutDetail,
   VoiceNoteItem,
 } from '../types';
 
@@ -319,4 +320,19 @@ export async function logHydrationToGarmin(amountMl: number, dateStr?: string): 
     const txt = await res.text();
     throw new Error(txt || `记录饮水失败 HTTP ${res.status}`);
   }
+}
+
+export async function fetchWorkoutDetail(activityId: string): Promise<GarminWorkoutDetail> {
+  const baseUrl = await getServerUrl();
+  const headers = await buildAuthHeaders();
+  const res = await fetchWithTimeout(
+    `${baseUrl}/api/garmin/activity/${encodeURIComponent(activityId)}`,
+    { headers },
+    30000
+  );
+  if (!res.ok) {
+    const txt = await res.text();
+    throw new Error(txt || `加载运动详情失败 HTTP ${res.status}`);
+  }
+  return await res.json();
 }

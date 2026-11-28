@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import math
 import os
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, date, timezone, timedelta
@@ -19,6 +20,7 @@ BASE_DIR = Path(__file__).resolve().parent
 ENV_PATH = BASE_DIR / ".env"
 TOKEN_DIR = BASE_DIR / ".garmin_tokens"
 ACT_DETAIL_CACHE_DIR = BASE_DIR / "data" / "activity_detail_cache"
+ACT_FULL_CACHE_DIR = BASE_DIR / "data" / "activity_full_cache"
 
 CN_TZ = timezone(timedelta(hours=8))
 
@@ -330,6 +332,314 @@ def log_hydration_to_garmin(client: Garmin, amount_ml: float, target_date: str |
     cdate = target_date or datetime.now(CN_TZ).date().isoformat()
     res = client.add_hydration_data(value_in_ml=float(amount_ml), cdate=cdate)
     return {"ok": True, "added_ml": float(amount_ml), "date": cdate, "garmin_response": res}
+
+
+# --- WGS-84 to GCJ-02 (Mars Coordinates) for accurate Apple Maps alignment in Mainland China ---
+def _out_of_china(lat: float, lon: float) -> bool:
+    return not (73.66 < lon < 135.05 and 18.16 < lat < 53.55)
+
+
+def _transform_lat(x: float, y: float) -> float:
+    ret = -100.0 + 2.0 * x + 3.0 * y + 0.2 * y * y + 0.1 * x * y + 0.2 * math.sqrt(abs(x))
+    ret += (20.0 * math.sin(6.0 * x * math.pi) + 20.0 * math.sin(2.0 * x * math.pi)) * 2.0 / 3.0
+    ret += (20.0 * math.sin(y * math.pi) + 40.0 * math.sin(y / 3.0 * math.pi)) * 2.0 / 3.0
+    ret += (160.0 * math.sin(y / 12.0 * math.pi) + 320 * math.sin(y * math.pi / 30.0)) * 2.0 / 3.0
+    return ret
+
+
+def _transform_lon(x: float, y: float) -> float:
+    ret = 300.0 + x + 2.0 * y + 0.1 * x * x + 0.1 * x * y + 0.1 * math.sqrt(abs(x))
+    ret += (20.0 * math.sin(6.0 * x * math.pi) + 20.0 * math.sin(2.0 * x * math.pi)) * 2.0 / 3.0
+    ret += (20.0 * math.sin(x * math.pi) + 40.0 * math.sin(x / 3.0 * math.pi)) * 2.0 / 3.0
+    ret += (150.0 * math.sin(x / 12.0 * math.pi) + 300.0 * math.sin(x / 30.0 * math.pi)) * 2.0 / 3.0
+    return ret
+
+
+def wgs84_to_gcj02(lat: float, lon: float) -> tuple[float, float]:
+    if _out_of_china(lat, lon):
+        return lat, lon
+    a = 6378245.0
+    ee = 0.00669342162296594323
+    d_lat = _transform_lat(lon - 105.0, lat - 35.0)
+    d_lon = _transform_lon(lon - 105.0, lat - 35.0)
+    rad_lat = lat / 180.0 * math.pi
+    magic = math.sin(rad_lat)
+    magic = 1 - ee * magic * magic
+    sqrt_magic = math.sqrt(magic)
+    d_lat = (d_lat * 180.0) / ((a * (1 - ee)) / (magic * sqrt_magic) * math.pi)
+    d_lon = (d_lon * 180.0) / (a / sqrt_magic * math.cos(rad_lat) * math.pi)
+    return round(lat + d_lat, 6), round(lon + d_lon, 6)
+
+
+def _speed_to_pace_sec(speed_mps: float | None) -> int | None:
+    if not speed_mps or speed_mps <= 0.35:
+        return None
+    sec_per_km = int(round(1000.0 / float(speed_mps)))
+    return sec_per_km if 120 <= sec_per_km <= 1500 else None
+
+
+def _pace_sec_to_str(pace_sec: int | float | None) -> str | None:
+    if not pace_sec or pace_sec <= 0:
+        return None
+    m, s = divmod(int(round(float(pace_sec))), 60)
+    return f"{m}'{s:02d}\""
+
+
+def _te_score_desc_cn(score: float | None, is_anaerobic: bool = False) -> str:
+    if score is None:
+        return "暂无"
+    v = float(score)
+    if v < 1.0:
+        return "无无氧收益" if is_anaerobic else "轻微恢复"
+    if v < 2.0:
+        return "轻微收益"
+    if v < 3.0:
+        return "维持体能"
+    if v < 4.0:
+        return "有效提升"
+    if v < 5.0:
+        return "显著提升"
+    return "过度负荷"
+
+
+def fetch_workout_detail(client: Garmin, activity_id: str) -> dict[str, Any]:
+    """Fetch full deep-dive workout analytics (GPS route, splits, HR/Pace/Elevation curves, Running Dynamics)."""
+    ACT_FULL_CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    cache_file = ACT_FULL_CACHE_DIR / f"{activity_id}.json"
+    if cache_file.exists():
+        try:
+            return json.loads(cache_file.read_text(encoding="utf-8"))
+        except Exception:
+            pass
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        f_act = pool.submit(_safe_call, "activity", client.get_activity, activity_id)
+        f_splits = pool.submit(_safe_call, "splits", client.get_activity_splits, activity_id)
+        f_det = pool.submit(_safe_call, "details", client.get_activity_details, activity_id, 120, 300)
+        f_enrich = pool.submit(_fetch_activity_enrichment, client, str(activity_id), "strength_or_run")
+
+        act_raw, _ = f_act.result()
+        splits_raw, _ = f_splits.result()
+        det_raw, _ = f_det.result()
+        enrich = f_enrich.result()
+
+    act_raw = act_raw if isinstance(act_raw, dict) else {}
+    splits_raw = splits_raw if isinstance(splits_raw, dict) else {}
+    det_raw = det_raw if isinstance(det_raw, dict) else {}
+
+    summary = act_raw.get("summaryDTO") or {}
+    act_type_dto = act_raw.get("activityTypeDTO") or {}
+    type_key = str(act_type_dto.get("typeKey") or "running").lower()
+
+    # If strength sets weren't fetched yet and it's a strength workout
+    if "strength" in type_key and not enrich.get("strength_sets"):
+        enrich = _fetch_activity_enrichment(client, str(activity_id), type_key)
+
+    dur_sec = float(summary.get("duration") or 0)
+    mov_sec = float(summary.get("movingDuration") or dur_sec)
+    dist_m = float(summary.get("distance") or 0)
+    dist_km = round(dist_m / 1000.0, 2) if dist_m > 0 else 0.0
+
+    avg_pace_s = _speed_to_pace_sec(summary.get("averageSpeed"))
+    mov_pace_s = _speed_to_pace_sec(summary.get("averageMovingSpeed"))
+    max_pace_s = _speed_to_pace_sec(summary.get("maxSpeed"))
+
+    te_label_map = {
+        "AEROBIC_BASE": "基础有氧",
+        "RECOVERY": "恢复训练",
+        "TEMPO": "节奏训练",
+        "LACTATE_THRESHOLD": "乳酸阈值",
+        "VO2MAX": "最大摄氧量",
+        "ANAEROBIC_CAPACITY": "无氧能力",
+        "SPEED": "速度冲刺",
+        "UNKNOWN": "综合训练",
+    }
+    raw_te_label = str(summary.get("trainingEffectLabel") or "UNKNOWN")
+    aero_val = round(float(summary["trainingEffect"]), 1) if summary.get("trainingEffect") is not None else None
+    anaero_val = (
+        round(float(summary["anaerobicTrainingEffect"]), 1)
+        if summary.get("anaerobicTrainingEffect") is not None
+        else None
+    )
+
+    # 1. GPS Route Polyline (converted to GCJ-02 for Mainland China Apple Maps)
+    raw_poly = ((det_raw.get("geoPolylineDTO") or {}).get("polyline")) or []
+    route_coords: list[dict[str, float]] = []
+    for pt in raw_poly:
+        if isinstance(pt, dict) and pt.get("lat") is not None and pt.get("lon") is not None:
+            glat, glon = wgs84_to_gcj02(float(pt["lat"]), float(pt["lon"]))
+            route_coords.append({"latitude": glat, "longitude": glon})
+
+    map_region = None
+    if route_coords:
+        lats = [p["latitude"] for p in route_coords]
+        lons = [p["longitude"] for p in route_coords]
+        min_lat, max_lat = min(lats), max(lats)
+        min_lon, max_lon = min(lons), max(lons)
+        map_region = {
+            "latitude": round((min_lat + max_lat) / 2, 6),
+            "longitude": round((min_lon + max_lon) / 2, 6),
+            "latitudeDelta": round(max(0.004, (max_lat - min_lat) * 1.45), 6),
+            "longitudeDelta": round(max(0.004, (max_lon - min_lon) * 1.45), 6),
+        }
+
+    # 2. Per-km Splits (lapDTOs)
+    laps_raw = splits_raw.get("lapDTOs") or []
+    parsed_splits: list[dict[str, Any]] = []
+    for i, lap in enumerate(laps_raw):
+        if not isinstance(lap, dict):
+            continue
+        l_dist_m = float(lap.get("distance") or 0)
+        l_dur_s = float(lap.get("duration") or 0)
+        if l_dist_m <= 10 and l_dur_s <= 5:
+            continue
+        l_dist_km = round(l_dist_m / 1000.0, 2)
+        l_pace_s = int(round(l_dur_s / (l_dist_m / 1000.0))) if l_dist_m >= 80 else _speed_to_pace_sec(lap.get("averageSpeed"))
+        parsed_splits.append(
+            {
+                "lap_no": int(lap.get("lapIndex") or (i + 1)),
+                "distance_km": l_dist_km,
+                "duration_sec": round(l_dur_s, 1),
+                "pace_sec": l_pace_s,
+                "pace_text": _pace_sec_to_str(l_pace_s) or "--",
+                "avg_hr": int(round(float(lap["averageHR"]))) if lap.get("averageHR") else None,
+                "max_hr": int(round(float(lap["maxHR"]))) if lap.get("maxHR") else None,
+                "cadence": int(round(float(lap["averageRunCadence"]))) if lap.get("averageRunCadence") else None,
+                "stride_cm": round(float(lap["strideLength"]), 1) if lap.get("strideLength") else None,
+                "gct_ms": int(round(float(lap["groundContactTime"]))) if lap.get("groundContactTime") else None,
+                "vert_osc_cm": round(float(lap["verticalOscillation"]), 1) if lap.get("verticalOscillation") else None,
+                "elev_gain": int(round(float(lap["elevationGain"]))) if lap.get("elevationGain") is not None else 0,
+                "power_w": int(round(float(lap["averagePower"]))) if lap.get("averagePower") else None,
+            }
+        )
+
+    # 3. Time-Series Curves (Heart Rate, Pace, Elevation, Cadence/Stride)
+    descriptors = det_raw.get("metricDescriptors") or []
+    idx_map = {d.get("key"): d.get("metricsIndex") for d in descriptors if isinstance(d, dict) and d.get("key")}
+    detail_rows = det_raw.get("activityDetailMetrics") or []
+
+    hr_series: list[float] = []
+    pace_series: list[float] = []
+    elev_series: list[float] = []
+    time_labels: list[str] = []
+
+    i_hr = idx_map.get("directHeartRate")
+    i_spd = idx_map.get("directSpeed")
+    i_elev = idx_map.get("directElevation")
+    i_dur = idx_map.get("sumDuration") if idx_map.get("sumDuration") is not None else idx_map.get("sumElapsedDuration")
+
+    last_valid_pace = mov_pace_s or avg_pace_s or 420
+    moving_cadences: list[float] = []
+    i_dcad = idx_map.get("directDoubleCadence")
+
+    for row in detail_rows:
+        arr = row.get("metrics") if isinstance(row, dict) else None
+        if not isinstance(arr, list):
+            continue
+
+        if i_dur is not None and i_dur < len(arr) and arr[i_dur] is not None:
+            t_sec = int(round(float(arr[i_dur])))
+            tm, ts = divmod(t_sec, 60)
+            th, tm = divmod(tm, 60)
+            time_labels.append(f"{th}:{tm:02d}:{ts:02d}" if th > 0 else f"{tm:02d}:{ts:02d}")
+
+        if i_hr is not None and i_hr < len(arr) and arr[i_hr] and float(arr[i_hr]) > 35:
+            hr_series.append(round(float(arr[i_hr]), 1))
+
+        if i_spd is not None and i_spd < len(arr) and arr[i_spd] is not None:
+            spd = float(arr[i_spd])
+            if spd >= 1.1:  # faster than ~15'09"/km (actual running/brisk movement)
+                p_s = min(720, max(160, int(round(1000.0 / spd))))
+                last_valid_pace = p_s
+                pace_series.append(float(p_s))
+            elif pace_series:
+                # Smooth over brief red-light pause instead of huge vertical spike
+                pace_series.append(float(min(720, last_valid_pace)))
+
+        if i_elev is not None and i_elev < len(arr) and arr[i_elev] is not None:
+            elev_series.append(round(float(arr[i_elev]), 1))
+
+        if i_dcad is not None and i_dcad < len(arr) and arr[i_dcad] and float(arr[i_dcad]) > 120:
+            moving_cadences.append(float(arr[i_dcad]))
+
+    avg_moving_cadence = (
+        int(round(sum(moving_cadences) / len(moving_cadences)))
+        if moving_cadences
+        else (int(round(float(summary["averageRunCadence"]))) if summary.get("averageRunCadence") else None)
+    )
+
+    x_ticks = []
+    if time_labels:
+        n = len(time_labels)
+        for pos in (0, n // 4, n // 2, (3 * n) // 4, n - 1):
+            x_ticks.append(time_labels[min(n - 1, pos)])
+
+    detail_payload = {
+        "id": str(activity_id),
+        "name": act_raw.get("activityName") or "运动详情",
+        "type_key": type_key,
+        "start_time_local": str(summary.get("startTimeLocal") or "")[:16].replace("T", " "),
+        "overview": {
+            "distance_km": dist_km,
+            "duration_text": _format_race_clock(dur_sec) or "--",
+            "moving_duration_text": _format_race_clock(mov_sec) or "--",
+            "avg_pace": _pace_sec_to_str(avg_pace_s),
+            "moving_pace": _pace_sec_to_str(mov_pace_s),
+            "max_pace": _pace_sec_to_str(max_pace_s),
+            "calories": int(round(float(summary["calories"]))) if summary.get("calories") else None,
+            "avg_hr": int(round(float(summary["averageHR"]))) if summary.get("averageHR") else None,
+            "max_hr": int(round(float(summary["maxHR"]))) if summary.get("maxHR") else None,
+            "min_hr": int(round(float(summary["minHR"]))) if summary.get("minHR") else None,
+            "elevation_gain": int(round(float(summary["elevationGain"]))) if summary.get("elevationGain") is not None else None,
+            "elevation_loss": int(round(float(summary["elevationLoss"]))) if summary.get("elevationLoss") is not None else None,
+            "min_elevation": round(float(summary["minElevation"]), 1) if summary.get("minElevation") is not None else None,
+            "max_elevation": round(float(summary["maxElevation"]), 1) if summary.get("maxElevation") is not None else None,
+            "steps": summary.get("steps"),
+            "water_estimated_ml": int(round(float(summary["waterEstimated"]))) if summary.get("waterEstimated") else None,
+            "bb_drain": summary.get("differenceBodyBattery"),
+            "avg_temp_c": round(float(summary["averageTemperature"]), 1) if summary.get("averageTemperature") is not None else None,
+        },
+        "training_effect": {
+            "label_cn": te_label_map.get(raw_te_label, raw_te_label.replace("_", " ").title()),
+            "aerobic": aero_val,
+            "aerobic_desc": _te_score_desc_cn(aero_val, is_anaerobic=False),
+            "anaerobic": anaero_val,
+            "anaerobic_desc": _te_score_desc_cn(anaero_val, is_anaerobic=True),
+            "training_load": int(round(float(summary["activityTrainingLoad"]))) if summary.get("activityTrainingLoad") else None,
+        },
+        "running_dynamics": {
+            "avg_cadence_spm": avg_moving_cadence,
+            "overall_cadence_spm": int(round(float(summary["averageRunCadence"]))) if summary.get("averageRunCadence") else None,
+            "max_cadence_spm": int(round(float(summary["maxRunCadence"]))) if summary.get("maxRunCadence") else None,
+            "stride_length_cm": round(float(summary["strideLength"]), 1) if summary.get("strideLength") else None,
+            "ground_contact_time_ms": int(round(float(summary["groundContactTime"]))) if summary.get("groundContactTime") else None,
+            "vertical_oscillation_cm": round(float(summary["verticalOscillation"]), 1) if summary.get("verticalOscillation") else None,
+            "vertical_ratio_pct": round(float(summary["verticalRatio"]), 1) if summary.get("verticalRatio") else None,
+            "avg_power_w": int(round(float(summary["averagePower"]))) if summary.get("averagePower") else None,
+            "max_power_w": int(round(float(summary["maxPower"]))) if summary.get("maxPower") else None,
+            "norm_power_w": int(round(float(summary["normalizedPower"]))) if summary.get("normalizedPower") else None,
+        },
+        "route": {
+            "has_gps": len(route_coords) >= 2,
+            "region": map_region,
+            "coordinates": route_coords,
+        },
+        "splits": parsed_splits,
+        "hr_zones": enrich.get("hr_zones") or [],
+        "strength_sets": enrich.get("strength_sets") or [],
+        "charts": {
+            "x_ticks": x_ticks,
+            "heart_rate": hr_series,
+            "pace_sec": pace_series,
+            "elevation_m": elev_series,
+        },
+    }
+
+    try:
+        cache_file.write_text(json.dumps(detail_payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    except Exception:
+        pass
+    return detail_payload
 
 
 def fetch_daily_health(client: Garmin, target_date: str | None = None) -> dict[str, Any]:

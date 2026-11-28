@@ -1,4 +1,4 @@
-export const APP_VERSION = '1.7.0';
+export const APP_VERSION = '1.8.0';
 
 export interface ChangelogEntry {
   version: string;
@@ -8,6 +8,16 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG_HISTORY: ChangelogEntry[] = [
+  {
+    version: '1.8.0',
+    date: '2026-11-28',
+    title: '跑步全维详情页：路线地图、分段与四大曲线',
+    changes: [
+      '点击任意运动弹出全屏详情：支持国内精准纠偏的苹果地图 GPS 跑步路线',
+      '新增有氧/无氧训练效果评分条与高阶跑步动态（步幅/触地时间/垂直振幅/步频/功率）',
+      '新增每公里分段配速步态表，以及配速曲线、心率曲线、海拔曲线与心率五区间图',
+    ],
+  },
   {
     version: '1.7.0',
     date: '2026-11-28',

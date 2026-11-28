@@ -229,6 +229,88 @@ export interface AiQuotaInfo {
   exhausted: boolean;
 }
 
+export interface GarminWorkoutSplit {
+  lap_no: number;
+  distance_km: number;
+  duration_sec: number;
+  pace_sec: number | null;
+  pace_text: string;
+  avg_hr: number | null;
+  max_hr: number | null;
+  cadence: number | null;
+  stride_cm: number | null;
+  gct_ms: number | null;
+  vert_osc_cm: number | null;
+  elev_gain: number;
+  power_w: number | null;
+}
+
+export interface GarminWorkoutDetail {
+  id: string;
+  name: string;
+  type_key: string;
+  start_time_local: string;
+  overview: {
+    distance_km: number;
+    duration_text: string;
+    moving_duration_text: string;
+    avg_pace: string | null;
+    moving_pace: string | null;
+    max_pace: string | null;
+    calories: number | null;
+    avg_hr: number | null;
+    max_hr: number | null;
+    min_hr: number | null;
+    elevation_gain: number | null;
+    elevation_loss: number | null;
+    min_elevation: number | null;
+    max_elevation: number | null;
+    steps: number | null;
+    water_estimated_ml: number | null;
+    bb_drain: number | null;
+    avg_temp_c: number | null;
+  };
+  training_effect: {
+    label_cn: string;
+    aerobic: number | null;
+    aerobic_desc: string;
+    anaerobic: number | null;
+    anaerobic_desc: string;
+    training_load: number | null;
+  };
+  running_dynamics: {
+    avg_cadence_spm: number | null;
+    overall_cadence_spm: number | null;
+    max_cadence_spm: number | null;
+    stride_length_cm: number | null;
+    ground_contact_time_ms: number | null;
+    vertical_oscillation_cm: number | null;
+    vertical_ratio_pct: number | null;
+    avg_power_w: number | null;
+    max_power_w: number | null;
+    norm_power_w: number | null;
+  };
+  route: {
+    has_gps: boolean;
+    region: {
+      latitude: number;
+      longitude: number;
+      latitudeDelta: number;
+      longitudeDelta: number;
+    } | null;
+    coordinates: Array<{ latitude: number; longitude: number }>;
+  };
+  splits: GarminWorkoutSplit[];
+  hr_zones: GarminHrZone[];
+  strength_sets: GarminStrengthSet[];
+  charts: {
+    x_ticks: string[];
+    heart_rate: number[];
+    pace_sec: number[];
+    elevation_m: number[];
+  };
+}
+
 export interface DailyBriefData {
   source: 'gemini' | 'rule_engine';
   headline: string;
