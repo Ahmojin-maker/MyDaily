@@ -8,6 +8,7 @@ import {
   Modal,
   Platform,
   Pressable,
+  Switch,
   StyleSheet,
   Text,
   TextInput,
@@ -15,9 +16,9 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
-import Animated, { SlideInDown } from 'react-native-reanimated';
+import Animated, { FadeInDown, LinearTransition, SlideInDown } from 'react-native-reanimated';
 import type { GarminDailyData, GarminWorkoutItem } from '../types';
-import { logWeightToGarmin } from '../services/api';
+import { logHydrationToGarmin, logWeightToGarmin } from '../services/api';
 import { OvernightStatusCard } from './OvernightStatusCard';
 import { SpringPressable } from './SpringPressable';
 
@@ -25,6 +26,14 @@ interface Props {
   health: GarminDailyData | null;
   onRefreshHealth?: () => void;
 }
+
+const ZONE_COLORS: Record<number, string> = {
+  1: '#94A3B8', // Z1 Warmup
+  2: '#3B82F6', // Z2 Fat burn
+  3: '#10B981', // Z3 Aerobic
+  4: '#F59E0B', // Z4 Threshold
+  5: '#EF4444', // Z5 Max
+};
 
 function fmtMins(seconds: number | null | undefined): string {
   if (!seconds || seconds <= 0) return '0分';
@@ -46,51 +55,142 @@ const WorkoutRow: React.FC<{ w: GarminWorkoutItem; isToday: boolean; showBorder:
   w,
   isToday,
   showBorder,
-}) => (
-  <View style={[styles.workoutRow, showBorder && styles.workoutBorder]}>
-    <View style={[styles.workoutIconCircle, isToday && { backgroundColor: '#ECFDF5' }]}>
-      <Ionicons
-        name={workoutIconName(w.type_key)}
-        size={18}
-        color={isToday ? '#059669' : '#4F46E5'}
-      />
-    </View>
-    <View style={{ flex: 1, gap: 3 }}>
-      <View style={styles.workoutTopLine}>
-        <Text style={styles.workoutName} numberOfLines={1}>
-          {w.name}
-        </Text>
-        {isToday ? (
-          <View style={styles.todayTag}>
-            <Text style={styles.todayTagTxt}>今日 {w.start_time}</Text>
+}) => {
+  const hasDetails =
+    (w.hr_zones && w.hr_zones.length > 0) ||
+    (w.strength_sets && w.strength_sets.length > 0);
+  const [open, setOpen] = useState(isToday && hasDetails);
+
+  return (
+    <Animated.View
+      layout={LinearTransition.springify().damping(22).stiffness(260)}
+      style={[styles.workoutWrap, showBorder && styles.workoutBorder]}
+    >
+      <SpringPressable
+        style={styles.workoutRow}
+        scaleDown={0.985}
+        onPress={() => {
+          if (hasDetails) {
+            Haptics.selectionAsync().catch(() => {});
+            setOpen((v) => !v);
+          }
+        }}
+      >
+        <View style={[styles.workoutIconCircle, isToday && { backgroundColor: '#ECFDF5' }]}>
+          <Ionicons
+            name={workoutIconName(w.type_key)}
+            size={18}
+            color={isToday ? '#059669' : '#4F46E5'}
+          />
+        </View>
+        <View style={{ flex: 1, gap: 3 }}>
+          <View style={styles.workoutTopLine}>
+            <Text style={styles.workoutName} numberOfLines={1}>
+              {w.name}
+            </Text>
+            {isToday ? (
+              <View style={styles.todayTag}>
+                <Text style={styles.todayTagTxt}>今日 {w.start_time}</Text>
+              </View>
+            ) : (
+              <Text style={styles.workoutDateTxt}>
+                {w.date.slice(5)} {w.start_time}
+              </Text>
+            )}
+            {hasDetails && (
+              <Ionicons
+                name={open ? 'chevron-up' : 'chevron-down'}
+                size={15}
+                color="#A1A1AA"
+              />
+            )}
           </View>
-        ) : (
-          <Text style={styles.workoutDateTxt}>
-            {w.date.slice(5)} {w.start_time}
-          </Text>
-        )}
-      </View>
-      <Text style={styles.workoutSummary}>{w.summary_line}</Text>
-      {(w.max_hr || w.training_load || w.vo2max) && (
-        <Text style={styles.workoutSubMeta}>
-          {[
-            `时长 ${w.duration_text}`,
-            w.max_hr ? `峰值心率 ${w.max_hr}` : null,
-            w.training_load ? `负荷 ${w.training_load}` : null,
-            w.vo2max ? `VO2Max ${w.vo2max}` : null,
-          ]
-            .filter(Boolean)
-            .join(' · ')}
-        </Text>
+          <Text style={styles.workoutSummary}>{w.summary_line}</Text>
+          {(w.max_hr || w.training_load || w.vo2max) && (
+            <Text style={styles.workoutSubMeta}>
+              {[
+                `时长 ${w.duration_text}`,
+                w.max_hr ? `峰值心率 ${w.max_hr}` : null,
+                w.training_load ? `训练负荷 ${w.training_load}` : null,
+                w.vo2max ? `VO2Max ${w.vo2max}` : null,
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            </Text>
+          )}
+        </View>
+      </SpringPressable>
+
+      {/* Expandable HR Zones & Strength Exercise Sets */}
+      {open && hasDetails && (
+        <Animated.View
+          entering={FadeInDown.duration(180)}
+          style={styles.detailDrawer}
+        >
+          {w.hr_zones && w.hr_zones.length > 0 && (
+            <View style={{ gap: 6 }}>
+              <Text style={styles.drawerTitle}>❤️ 心率区间分布（Z2/Z3 为黄金燃脂有氧区）</Text>
+              <View style={styles.zoneStackedBar}>
+                {w.hr_zones.map((z) =>
+                  z.percent > 0 ? (
+                    <View
+                      key={z.zone}
+                      style={{
+                        flex: Math.max(z.percent, 2),
+                        backgroundColor: ZONE_COLORS[z.zone] || '#94A3B8',
+                      }}
+                    />
+                  ) : null
+                )}
+              </View>
+              <View style={styles.zoneListWrap}>
+                {w.hr_zones.map((z) => (
+                  <View key={z.zone} style={styles.zoneLineItem}>
+                    <View
+                      style={[
+                        styles.zoneDot,
+                        { backgroundColor: ZONE_COLORS[z.zone] || '#94A3B8' },
+                      ]}
+                    />
+                    <Text style={styles.zoneLbl}>
+                      {z.label}
+                      {z.low_bpm ? ` (${z.low_bpm}+)` : ''}
+                    </Text>
+                    <Text style={styles.zoneDur}>{z.duration_text}</Text>
+                    <Text style={styles.zonePct}>{z.percent}%</Text>
+                  </View>
+                ))}
+              </View>
+            </View>
+          )}
+
+          {w.strength_sets && w.strength_sets.length > 0 && (
+            <View style={{ gap: 5, marginTop: w.hr_zones?.length ? 8 : 0 }}>
+              <Text style={styles.drawerTitle}>🏋️ 力量训练细分动作与重量</Text>
+              {w.strength_sets.map((s) => (
+                <View key={s.set_no} style={styles.setRow}>
+                  <Text style={styles.setNum}>第 {s.set_no} 组</Text>
+                  <Text style={styles.setEx}>{s.exercise}</Text>
+                  <Text style={styles.setWeight}>
+                    {s.weight_kg != null ? `${s.weight_kg} kg` : '自重'} × {s.reps ?? '--'} 次
+                  </Text>
+                </View>
+              ))}
+            </View>
+          )}
+        </Animated.View>
       )}
-    </View>
-  </View>
-);
+    </Animated.View>
+  );
+};
 
 export const HealthDetailView: React.FC<Props> = ({ health, onRefreshHealth }) => {
   const [weightModalOpen, setWeightModalOpen] = useState(false);
   const [weightInput, setWeightInput] = useState('');
+  const [syncShortcut, setSyncShortcut] = useState(true);
+  const [showShortcutGuide, setShowShortcutGuide] = useState(false);
   const [savingWeight, setSavingWeight] = useState(false);
+  const [addingWater, setAddingWater] = useState(false);
 
   if (!health) {
     return (
@@ -102,7 +202,18 @@ export const HealthDetailView: React.FC<Props> = ({ health, onRefreshHealth }) =
     );
   }
 
-  const { sleep, body_battery: bb, heart, activity, body } = health;
+  const {
+    sleep,
+    body_battery: bb,
+    heart,
+    activity,
+    body,
+    training_recovery: rec,
+    race_predictions: race,
+    hydration,
+    gear,
+  } = health;
+
   const workoutsList =
     health.recent_workouts && health.recent_workouts.length > 0
       ? health.recent_workouts
@@ -119,6 +230,24 @@ export const HealthDetailView: React.FC<Props> = ({ health, onRefreshHealth }) =
       ? Math.min(100, Math.round((activity.steps / activity.step_goal) * 100))
       : 0;
 
+  const waterPct =
+    hydration && hydration.goal_ml > 0
+      ? Math.min(100, Math.round((hydration.intake_ml / hydration.goal_ml) * 100))
+      : 0;
+
+  const handleAddWater = async (ml: number) => {
+    try {
+      setAddingWater(true);
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+      await logHydrationToGarmin(ml, health.date);
+      onRefreshHealth?.();
+    } catch (err: any) {
+      Alert.alert('记录饮水失败', err?.message || '请稍后重试');
+    } finally {
+      setAddingWater(false);
+    }
+  };
+
   const handleSaveWeight = async () => {
     const num = parseFloat(weightInput.replace(',', '.'));
     if (Number.isNaN(num) || num <= 25 || num >= 250) {
@@ -132,17 +261,18 @@ export const HealthDetailView: React.FC<Props> = ({ health, onRefreshHealth }) =
       setWeightModalOpen(false);
       setWeightInput('');
       onRefreshHealth?.();
-      Alert.alert(
-        '体重已同步至佳明！',
-        `已写入 ${num} kg。若想同步给「训记 App」，只要在训记开启「同步苹果健康」，并在苹果健康记录一次即可自动互通。`,
-        [
-          { text: '好的' },
-          {
-            text: '打开苹果健康',
-            onPress: () => Linking.openURL('x-apple-health://').catch(() => {}),
-          },
-        ]
-      );
+
+      if (syncShortcut && Platform.OS === 'ios') {
+        const shortcutUrl = `shortcuts://run-shortcut?name=${encodeURIComponent(
+          'MyDaily同步体重'
+        )}&input=text&text=${encodeURIComponent(String(num))}`;
+        const canOpen = await Linking.canOpenURL(shortcutUrl);
+        if (canOpen) {
+          await Linking.openURL(shortcutUrl);
+          return;
+        }
+      }
+      Alert.alert('已同步至佳明！', `最新体重 ${num} kg 已写入佳明中国区。`);
     } catch (err: any) {
       Alert.alert('记录失败', err?.message || '请稍后重试');
     } finally {
@@ -155,11 +285,11 @@ export const HealthDetailView: React.FC<Props> = ({ health, onRefreshHealth }) =
       {/* 1. Garmin Overnight Vitals Baseline Range */}
       <OvernightStatusCard overnight={health.overnight_status} compact={false} />
 
-      {/* 2. Fat-Loss TDEE & Weight Management Card */}
+      {/* 2. Fat-Loss TDEE, Recovery Time & Weight Sync Card */}
       <View style={styles.card}>
         <View style={styles.titleRow}>
           <Ionicons name="flame" size={18} color="#EA580C" />
-          <Text style={styles.cardTitle}>减脂热量缺口与身体指标</Text>
+          <Text style={styles.cardTitle}>减脂热量、恢复时间与体重</Text>
           <SpringPressable
             style={styles.recordWeightPill}
             onPress={() => {
@@ -174,7 +304,9 @@ export const HealthDetailView: React.FC<Props> = ({ health, onRefreshHealth }) =
 
         <View style={styles.statGrid}>
           <View style={styles.statBox}>
-            <Text style={styles.statVal}>{body?.total_kcal ?? Math.round(activity.total_kcal || 0)}</Text>
+            <Text style={styles.statVal}>
+              {body?.total_kcal ?? Math.round(activity.total_kcal || 0)}
+            </Text>
             <Text style={styles.statLbl}>今日总消耗</Text>
           </View>
           <View style={styles.statBox}>
@@ -184,27 +316,29 @@ export const HealthDetailView: React.FC<Props> = ({ health, onRefreshHealth }) =
             <Text style={styles.statLbl}>减脂建议摄入</Text>
           </View>
           <View style={styles.statBox}>
+            <Text style={[styles.statVal, { color: '#4F46E5' }]}>
+              {rec?.recovery_hours != null ? `${rec.recovery_hours}h` : '--'}
+            </Text>
+            <Text style={styles.statLbl}>完全恢复需</Text>
+          </View>
+          <View style={styles.statBox}>
             <Text style={styles.statVal}>{body?.weight_kg ?? '--'}</Text>
             <Text style={styles.statLbl}>体重 (kg)</Text>
           </View>
-          <View style={styles.statBox}>
-            <Text style={styles.statVal}>{body?.vo2max ?? '--'}</Text>
-            <Text style={styles.statLbl}>最大摄氧量</Text>
-          </View>
         </View>
         <Text style={styles.footnote}>
-          基础代谢 {body?.bmr_kcal ?? '--'} 千卡 + 活动消耗 {body?.active_kcal ?? Math.round(activity.active_kcal || 0)} 千卡
+          基础代谢 {body?.bmr_kcal ?? '--'} + 活动 {body?.active_kcal ?? 0} 千卡
+          {rec?.acute_load ? ` · 急性负荷 ${rec.acute_load} (${rec.load_feedback || '正常'})` : ''}
           {body?.bmi ? ` · BMI ${body.bmi}` : ''}
-          {body?.fitness_age ? ` · 体能年龄 ${body.fitness_age} 岁` : ''}
+          {body?.fitness_age ? ` · 体能年龄 ${body.fitness_age}岁` : ''}
         </Text>
       </View>
 
-      {/* 3. Garmin Workouts (Running / Cycling / Strength) */}
+      {/* 3. Garmin Workouts (Expandable HR Zones + Strength Exercise Sets) */}
       <View style={styles.card}>
         <View style={styles.titleRow}>
           <Ionicons name="barbell" size={18} color="#4F46E5" />
-          <Text style={styles.cardTitle}>佳明运动与训练记录</Text>
-          <Text style={styles.stepGoalTxt}>最近 {workoutsList.length} 次</Text>
+          <Text style={styles.cardTitle}>佳明运动记录（点击展开心率区间/组数）</Text>
         </View>
         {workoutsList.length === 0 ? (
           <Text style={styles.footnote}>暂无近期运动记录，戴佳明跑步或健身后会自动同步过来</Text>
@@ -220,40 +354,135 @@ export const HealthDetailView: React.FC<Props> = ({ health, onRefreshHealth }) =
         )}
       </View>
 
-      {/* 4. Body Battery & Stress */}
-      <View style={styles.card}>
-        <View style={styles.titleRow}>
-          <Ionicons name="flash" size={18} color="#D97706" />
-          <Text style={styles.cardTitle}>身体电量与全天压力</Text>
+      {/* 4. Race Time Predictions (5K / 10K / Half / Marathon) */}
+      {race && (race.time_5k || race.time_10k) && (
+        <View style={styles.card}>
+          <View style={styles.titleRow}>
+            <Ionicons name="trophy" size={18} color="#F59E0B" />
+            <Text style={styles.cardTitle}>跑步完赛成绩预测</Text>
+            {body?.vo2max != null && (
+              <View style={styles.scoreBadge}>
+                <Text style={styles.scoreBadgeTxt}>VO2Max {body.vo2max}</Text>
+              </View>
+            )}
+          </View>
+          <View style={styles.statGrid}>
+            <View style={styles.statBox}>
+              <Text style={styles.raceVal}>{race.time_5k || '--'}</Text>
+              <Text style={styles.statLbl}>5 公里</Text>
+            </View>
+            <View style={styles.statBox}>
+              <Text style={styles.raceVal}>{race.time_10k || '--'}</Text>
+              <Text style={styles.statLbl}>10 公里</Text>
+            </View>
+            <View style={styles.statBox}>
+              <Text style={styles.raceVal}>{race.time_half || '--'}</Text>
+              <Text style={styles.statLbl}>半程马拉松</Text>
+            </View>
+            <View style={styles.statBox}>
+              <Text style={styles.raceVal}>{race.time_full || '--'}</Text>
+              <Text style={styles.statLbl}>全程马拉松</Text>
+            </View>
+          </View>
+          <Text style={styles.footnote}>
+            减脂期随着体重下降与心肺提升，你的预测完赛用时会持续缩短！
+          </Text>
         </View>
-        <View style={styles.statGrid}>
-          <View style={styles.statBox}>
-            <Text style={styles.statVal}>{bb.current ?? '--'}</Text>
-            <Text style={styles.statLbl}>当前电量</Text>
-          </View>
-          <View style={styles.statBox}>
-            <Text style={[styles.statVal, { color: '#10B981' }]}>+{bb.charged ?? 0}</Text>
-            <Text style={styles.statLbl}>今日充能</Text>
-          </View>
-          <View style={styles.statBox}>
-            <Text style={[styles.statVal, { color: '#EF4444' }]}>-{bb.drained ?? 0}</Text>
-            <Text style={styles.statLbl}>今日消耗</Text>
-          </View>
-          <View style={styles.statBox}>
-            <Text style={styles.statVal}>{bb.average_stress ?? '--'}</Text>
-            <Text style={styles.statLbl}>平均压力</Text>
-          </View>
-        </View>
-        <Text style={styles.footnote}>
-          今日电量区间：{bb.lowest ?? '--'} ~ {bb.highest ?? '--'} · 最高压力：{bb.max_stress ?? '--'}
-        </Text>
-      </View>
+      )}
 
-      {/* 5. Sleep Stages */}
+      {/* 5. Hydration & Sweat Loss Tracker + Quick Add */}
+      {hydration && (
+        <View style={styles.card}>
+          <View style={styles.titleRow}>
+            <Ionicons name="water" size={18} color="#0EA5E9" />
+            <Text style={styles.cardTitle}>今日饮水与运动出汗流失</Text>
+            <View style={styles.waterBtnGroup}>
+              <SpringPressable
+                style={styles.waterAddPill}
+                onPress={() => handleAddWater(250)}
+                disabled={addingWater}
+              >
+                <Text style={styles.waterAddTxt}>+250ml</Text>
+              </SpringPressable>
+              <SpringPressable
+                style={styles.waterAddPill}
+                onPress={() => handleAddWater(500)}
+                disabled={addingWater}
+              >
+                <Text style={styles.waterAddTxt}>+500ml</Text>
+              </SpringPressable>
+            </View>
+          </View>
+          <View style={styles.progressTrack}>
+            <View
+              style={[
+                styles.progressFill,
+                { width: `${waterPct}%`, backgroundColor: '#0EA5E9' },
+              ]}
+            />
+          </View>
+          <View style={[styles.legendRow, { marginTop: 10 }]}>
+            <Text style={styles.legendTxt}>
+              已喝：{hydration.intake_ml} / {hydration.goal_ml} ml ({waterPct}%)
+            </Text>
+            <Text style={styles.legendTxt}>
+              💦 运动出汗流失：{hydration.sweat_loss_ml} ml
+            </Text>
+          </View>
+        </View>
+      )}
+
+      {/* 6. Running Shoes / Gear Lifespan */}
+      {gear && gear.length > 0 && (
+        <View style={styles.card}>
+          <View style={styles.titleRow}>
+            <Ionicons name="footsteps" size={18} color="#EC4899" />
+            <Text style={styles.cardTitle}>跑鞋与装备寿命追踪</Text>
+          </View>
+          {gear.map((g, i) => {
+            const pct = g.percent_used ?? 0;
+            const nearLimit = pct >= 80;
+            return (
+              <View key={g.uuid || String(i)} style={{ gap: 6, marginTop: i > 0 ? 12 : 0 }}>
+                <View style={styles.legendRow}>
+                  <Text style={styles.gearNameTxt}>👟 {g.name}</Text>
+                  <Text style={[styles.gearKmTxt, nearLimit && { color: '#D97706' }]}>
+                    {g.distance_km} / {g.max_km ?? '--'} km ({pct}%)
+                  </Text>
+                </View>
+                <View style={styles.progressTrack}>
+                  <View
+                    style={[
+                      styles.progressFill,
+                      {
+                        width: `${pct}%`,
+                        backgroundColor: nearLimit ? '#F59E0B' : '#EC4899',
+                      },
+                    ]}
+                  />
+                </View>
+                <Text style={styles.footnote}>
+                  已陪伴你完成 {g.activities_count} 次训练
+                  {nearLimit ? ' · 里程已超 80%，留意中底缓震衰减保护膝盖' : ''}
+                </Text>
+              </View>
+            );
+          })}
+        </View>
+      )}
+
+      {/* 7. Sleep Stages & Naps */}
       <View style={styles.card}>
         <View style={styles.titleRow}>
           <Ionicons name="bed" size={18} color="#6366F1" />
-          <Text style={styles.cardTitle}>睡眠结构分析</Text>
+          <Text style={styles.cardTitle}>睡眠结构与午睡小睡</Text>
+          {!!sleep.nap_minutes && sleep.nap_minutes > 0 && (
+            <View style={[styles.scoreBadge, { backgroundColor: '#ECFDF5' }]}>
+              <Text style={[styles.scoreBadgeTxt, { color: '#059669' }]}>
+                小睡 {sleep.nap_minutes}分
+              </Text>
+            </View>
+          )}
           {sleep.score != null && (
             <View style={styles.scoreBadge}>
               <Text style={styles.scoreBadgeTxt}>{sleep.score} 分</Text>
@@ -283,42 +512,18 @@ export const HealthDetailView: React.FC<Props> = ({ health, onRefreshHealth }) =
             </View>
           </>
         )}
-      </View>
-
-      {/* 6. Heart Rate & Overnight HRV */}
-      <View style={styles.card}>
-        <View style={styles.titleRow}>
-          <Ionicons name="heart" size={18} color="#EF4444" />
-          <Text style={styles.cardTitle}>心率与夜间 HRV</Text>
-        </View>
-        <View style={styles.statGrid}>
-          <View style={styles.statBox}>
-            <Text style={styles.statVal}>{heart.resting_hr ?? '--'}</Text>
-            <Text style={styles.statLbl}>静息 bpm</Text>
-          </View>
-          <View style={styles.statBox}>
-            <Text style={styles.statVal}>{heart.latest_hr ?? '--'}</Text>
-            <Text style={styles.statLbl}>最新 bpm</Text>
-          </View>
-          <View style={styles.statBox}>
-            <Text style={styles.statVal}>{heart.hrv_last_night_avg ?? '--'}</Text>
-            <Text style={styles.statLbl}>昨晚 HRV(ms)</Text>
-          </View>
-          <View style={styles.statBox}>
-            <Text style={styles.statVal}>{heart.hrv_status || '--'}</Text>
-            <Text style={styles.statLbl}>HRV 状态</Text>
-          </View>
-        </View>
-        <Text style={styles.footnote}>
-          今日心率范围：{heart.min_hr ?? '--'} ~ {heart.max_hr ?? '--'} bpm · 7日 HRV 均值：{heart.hrv_weekly_avg ?? '--'} ms
+        <Text style={[styles.footnote, { marginTop: 8 }]}>
+          {sleep.nap_minutes && sleep.nap_minutes > 0
+            ? `今日已记录白天小睡 ${sleep.nap_minutes} 分钟`
+            : '今日暂无午睡小睡记录'}
         </Text>
       </View>
 
-      {/* 7. Daily Activity */}
+      {/* 8. Body Battery, Heart & Sedentary Activity */}
       <View style={styles.card}>
         <View style={styles.titleRow}>
           <Ionicons name="walk" size={18} color="#10B981" />
-          <Text style={styles.cardTitle}>日常活动与步数</Text>
+          <Text style={styles.cardTitle}>日常步数、久坐与心率</Text>
           <Text style={styles.stepGoalTxt}>{stepPct}% 达标</Text>
         </View>
         <View style={styles.progressTrack}>
@@ -329,15 +534,15 @@ export const HealthDetailView: React.FC<Props> = ({ health, onRefreshHealth }) =
             步数：{activity.steps?.toLocaleString() ?? '--'} / {activity.step_goal?.toLocaleString() ?? '--'}
           </Text>
           <Text style={styles.legendTxt}>
-            距离：{activity.distance_meters ? (activity.distance_meters / 1000).toFixed(2) : '0'} km
+            🪑 今日久坐：{activity.sedentary_hours ?? body?.sedentary_hours ?? '--'} 小时
           </Text>
           <Text style={styles.legendTxt}>
-            高强度：{(activity.vigorous_intensity_minutes || 0) + (activity.moderate_intensity_minutes || 0)} 分钟
+            ❤️ 静息 {heart.resting_hr ?? '--'} / HRV {heart.hrv_last_night_avg ?? '--'}
           </Text>
         </View>
       </View>
 
-      {/* Weight Logger Modal */}
+      {/* Weight Logger Modal (Garmin Direct + iOS Shortcut -> Apple Health -> 训记) */}
       <Modal
         visible={weightModalOpen}
         animationType="fade"
@@ -361,7 +566,7 @@ export const HealthDetailView: React.FC<Props> = ({ health, onRefreshHealth }) =
           >
             <View style={styles.grabber} />
             <View style={styles.titleRow}>
-              <Text style={styles.cardTitle}>记录今日体重 (kg)</Text>
+              <Text style={styles.cardTitle}>记录体重 · 三端同步 (kg)</Text>
               <SpringPressable onPress={() => setWeightModalOpen(false)}>
                 <Ionicons name="close-circle" size={26} color="#A1A1AA" />
               </SpringPressable>
@@ -375,10 +580,46 @@ export const HealthDetailView: React.FC<Props> = ({ health, onRefreshHealth }) =
               placeholderTextColor="#A1A1AA"
               autoFocus
             />
-            <Text style={styles.modalHint}>
-              • 保存后将直接写入你的佳明中国区账号，自动更新 BMI 与基础代谢。{'\n'}
-              • 联动「训记 App」：在训记「我的 → 身体数据」开启同步苹果健康，体重写入苹果健康后训记会自动同步！
-            </Text>
+
+            {Platform.OS === 'ios' && (
+              <View style={styles.shortcutSwitchBox}>
+                <View style={styles.shortcutRow}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.shortcutTitle}>同时自动写入「苹果健康 → 训记」</Text>
+                    <Text style={styles.shortcutSub}>
+                      通过 iOS 官方快捷指令免开发者证书直写 HealthKit
+                    </Text>
+                  </View>
+                  <Switch
+                    value={syncShortcut}
+                    onValueChange={setSyncShortcut}
+                    trackColor={{ false: '#E4E4E7', true: '#10B981' }}
+                  />
+                </View>
+
+                <SpringPressable
+                  onPress={() => setShowShortcutGuide((v) => !v)}
+                  style={{ marginTop: 6 }}
+                >
+                  <Text style={styles.guideLink}>
+                    {showShortcutGuide
+                      ? '▲ 收起首次 20 秒快捷指令配置说明'
+                      : '▼ 首次使用？点此看 20 秒配好「MyDaily同步体重」快捷指令'}
+                  </Text>
+                </SpringPressable>
+
+                {showShortcutGuide && (
+                  <View style={styles.guideSteps}>
+                    <Text style={styles.guideTxt}>
+                      1. 打开 iPhone 自带「快捷指令」App 点右上角 + 新建，改名为：MyDaily同步体重{'\n'}
+                      2. 搜索添加动作「记录健康样本」➔ 类型选「体重」➔ 数值长按选择「快捷指令输入」，单位选 kg 保存。{'\n'}
+                      3. 在「训记 App → 我的 → 身体数据」开启同步苹果健康。以后在这输一次体重，佳明+苹果健康+训记三端秒同步！
+                    </Text>
+                  </View>
+                )}
+              </View>
+            )}
+
             <SpringPressable
               style={styles.saveWeightBtn}
               onPress={handleSaveWeight}
@@ -387,7 +628,11 @@ export const HealthDetailView: React.FC<Props> = ({ health, onRefreshHealth }) =
               {savingWeight ? (
                 <ActivityIndicator color="#FFFFFF" size="small" />
               ) : (
-                <Text style={styles.saveWeightBtnTxt}>保存并同步至佳明</Text>
+                <Text style={styles.saveWeightBtnTxt}>
+                  {syncShortcut && Platform.OS === 'ios'
+                    ? '保存（同步佳明 + 苹果健康/训记）'
+                    : '保存并同步至佳明'}
+                </Text>
               )}
             </SpringPressable>
           </Animated.View>
@@ -434,7 +679,7 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   cardTitle: {
-    fontSize: 15.5,
+    fontSize: 15,
     fontWeight: '700',
     color: '#18181B',
     flex: 1,
@@ -453,11 +698,13 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '600',
   },
+  workoutWrap: {
+    paddingVertical: 10,
+  },
   workoutRow: {
     flexDirection: 'row',
     alignItems: 'flex-start',
     gap: 11,
-    paddingVertical: 10,
   },
   workoutBorder: {
     borderTopWidth: StyleSheet.hairlineWidth,
@@ -475,8 +722,7 @@ const styles = StyleSheet.create({
   workoutTopLine: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
+    gap: 6,
   },
   workoutName: {
     fontSize: 14.5,
@@ -508,14 +754,87 @@ const styles = StyleSheet.create({
     fontSize: 11.5,
     color: '#71717A',
   },
+  detailDrawer: {
+    marginTop: 10,
+    marginLeft: 45,
+    backgroundColor: '#F8FAFC',
+    borderRadius: 12,
+    padding: 11,
+  },
+  drawerTitle: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#475569',
+    marginBottom: 2,
+  },
+  zoneStackedBar: {
+    flexDirection: 'row',
+    height: 8,
+    borderRadius: 4,
+    overflow: 'hidden',
+    gap: 1.5,
+  },
+  zoneListWrap: {
+    gap: 4,
+    marginTop: 4,
+  },
+  zoneLineItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  zoneDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 3.5,
+  },
+  zoneLbl: {
+    fontSize: 11.5,
+    color: '#334155',
+    flex: 1,
+  },
+  zoneDur: {
+    fontSize: 11.5,
+    color: '#64748B',
+    fontWeight: '500',
+  },
+  zonePct: {
+    fontSize: 11.5,
+    color: '#1E293B',
+    fontWeight: '700',
+    width: 38,
+    textAlign: 'right',
+  },
+  setRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 3,
+    gap: 8,
+  },
+  setNum: {
+    fontSize: 11.5,
+    color: '#94A3B8',
+    width: 44,
+  },
+  setEx: {
+    fontSize: 12.5,
+    fontWeight: '600',
+    color: '#1E293B',
+    flex: 1,
+  },
+  setWeight: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: '#4F46E5',
+  },
   scoreBadge: {
     backgroundColor: '#EEF2FF',
-    paddingHorizontal: 9,
+    paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 10,
   },
   scoreBadgeTxt: {
-    fontSize: 12,
+    fontSize: 11.5,
     fontWeight: '700',
     color: '#4F46E5',
   },
@@ -529,8 +848,13 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   statVal: {
-    fontSize: 19,
+    fontSize: 18.5,
     fontWeight: '700',
+    color: '#18181B',
+  },
+  raceVal: {
+    fontSize: 16,
+    fontWeight: '800',
     color: '#18181B',
   },
   statLbl: {
@@ -543,6 +867,31 @@ const styles = StyleSheet.create({
     color: '#71717A',
     marginTop: 2,
     lineHeight: 17,
+  },
+  waterBtnGroup: {
+    flexDirection: 'row',
+    gap: 6,
+  },
+  waterAddPill: {
+    backgroundColor: '#E0F2FE',
+    paddingHorizontal: 9,
+    paddingVertical: 4.5,
+    borderRadius: 10,
+  },
+  waterAddTxt: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#0284C7',
+  },
+  gearNameTxt: {
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: '#18181B',
+  },
+  gearKmTxt: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: '#52525B',
   },
   sleepHeadline: {
     fontSize: 18,
@@ -567,6 +916,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     justifyContent: 'space-between',
+    alignItems: 'center',
     gap: 6,
   },
   legendTxt: {
@@ -616,15 +966,48 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     paddingHorizontal: 16,
     paddingVertical: 14,
-    fontSize: 20,
+    fontSize: 22,
     fontWeight: '700',
     color: '#18181B',
     textAlign: 'center',
   },
-  modalHint: {
+  shortcutSwitchBox: {
+    backgroundColor: '#F8FAFC',
+    borderRadius: 14,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: '#EEF2F6',
+  },
+  shortcutRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  shortcutTitle: {
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: '#1E293B',
+  },
+  shortcutSub: {
+    fontSize: 11.5,
+    color: '#64748B',
+    marginTop: 2,
+  },
+  guideLink: {
     fontSize: 12,
-    color: '#71717A',
-    lineHeight: 18,
+    fontWeight: '600',
+    color: '#4F46E5',
+  },
+  guideSteps: {
+    marginTop: 6,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 10,
+    padding: 9,
+  },
+  guideTxt: {
+    fontSize: 11.5,
+    color: '#475569',
+    lineHeight: 17.5,
   },
   saveWeightBtn: {
     backgroundColor: '#1E222B',

@@ -1,4 +1,4 @@
-export const APP_VERSION = '1.6.0';
+export const APP_VERSION = '1.7.0';
 
 export interface ChangelogEntry {
   version: string;
@@ -8,6 +8,17 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG_HISTORY: ChangelogEntry[] = [
+  {
+    version: '1.7.0',
+    date: '2026-11-28',
+    title: '全量佳明进阶指标与快捷指令三端同步体重',
+    changes: [
+      '运动记录支持点击展开 Z1~Z5 五色心率区间条与力量训练每组动作重量',
+      '新增训练恢复小时数、急性负荷、5K/10K/半马/全马成绩预测、午睡与久坐时长',
+      '新增跑鞋寿命里程进度条（如特步 破茧之刃）及 +250ml/+500ml 一键喝水直写佳明',
+      '记体重接入 iOS 快捷指令自动传参直写苹果健康，免付费证书同步训记 App',
+    ],
+  },
   {
     version: '1.6.0',
     date: '2026-11-28',

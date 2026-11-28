@@ -16,7 +16,14 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from ai_service import analyze_voice_memo, generate_daily_brief, get_gemini_key, get_quota_status
-from garmin_service import BASE_DIR, ENV_PATH, create_garmin_client, fetch_daily_health, log_weight_to_garmin
+from garmin_service import (
+    BASE_DIR,
+    ENV_PATH,
+    create_garmin_client,
+    fetch_daily_health,
+    log_hydration_to_garmin,
+    log_weight_to_garmin,
+)
 
 CN_TZ = timezone(timedelta(hours=8))
 DATA_DIR = BASE_DIR / "data"
@@ -27,7 +34,7 @@ VOICE_DIR = DATA_DIR / "voice_notes"
 for d in (GARMIN_CACHE_DIR, BRIEF_CACHE_DIR, VOICE_DIR):
     d.mkdir(parents=True, exist_ok=True)
 
-app = FastAPI(title="MyDaily Personal Backend", version="1.6.0")
+app = FastAPI(title="MyDaily Personal Backend", version="1.7.0")
 
 app.add_middleware(
     CORSMiddleware,
@@ -105,6 +112,11 @@ class WeightLogRequest(BaseModel):
     weight_kg: float
 
 
+class HydrationLogRequest(BaseModel):
+    amount_ml: float
+    date: str | None = None
+
+
 @app.get("/api/ping")
 def ping(request: Request) -> dict[str, Any]:
     expected = _get_api_secret()
@@ -113,13 +125,29 @@ def ping(request: Request) -> dict[str, Any]:
     return {
         "ok": True,
         "service": "MyDaily Backend",
-        "version": "1.6.0",
+        "version": "1.7.0",
         "auth_required": bool(expected),
         "token_valid": token_ok,
         "server_time": datetime.now(CN_TZ).strftime("%Y-%m-%d %H:%M:%S"),
         "gemini_configured": bool(get_gemini_key()),
         "ai_quota": get_quota_status(),
     }
+
+
+@app.post("/api/garmin/hydration")
+def record_garmin_hydration(req: HydrationLogRequest) -> dict[str, Any]:
+    if req.amount_ml <= 0 or req.amount_ml > 5000:
+        raise HTTPException(status_code=400, detail="请输入合理的饮水量 (ml)")
+    target_date = req.date or datetime.now(CN_TZ).date().isoformat()
+    try:
+        client = _get_client(force_reconnect=False)
+        res = log_hydration_to_garmin(client, req.amount_ml, target_date=target_date)
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"写入佳明饮水数据失败: {exc}") from exc
+
+    cache_file = GARMIN_CACHE_DIR / f"{target_date}.json"
+    cache_file.unlink(missing_ok=True)
+    return res
 
 
 @app.post("/api/garmin/weight")

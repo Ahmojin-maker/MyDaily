@@ -302,3 +302,21 @@ export async function logWeightToGarmin(weightKg: number): Promise<void> {
     throw new Error(txt || `记录体重失败 HTTP ${res.status}`);
   }
 }
+
+export async function logHydrationToGarmin(amountMl: number, dateStr?: string): Promise<void> {
+  const baseUrl = await getServerUrl();
+  const headers = await buildAuthHeaders({ 'Content-Type': 'application/json' });
+  const res = await fetchWithTimeout(
+    `${baseUrl}/api/garmin/hydration`,
+    {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ amount_ml: amountMl, date: dateStr }),
+    },
+    20000
+  );
+  if (!res.ok) {
+    const txt = await res.text();
+    throw new Error(txt || `记录饮水失败 HTTP ${res.status}`);
+  }
+}

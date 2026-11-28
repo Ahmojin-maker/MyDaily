@@ -9,6 +9,8 @@ export interface GarminSleep {
   light_seconds: number | null;
   rem_seconds: number | null;
   awake_seconds: number | null;
+  nap_minutes?: number;
+  naps?: Array<{ duration_minutes: number; start_time: string }>;
 }
 
 export interface GarminBodyBattery {
@@ -41,6 +43,7 @@ export interface GarminActivity {
   total_kcal: number | null;
   moderate_intensity_minutes: number | null;
   vigorous_intensity_minutes: number | null;
+  sedentary_hours?: number | null;
 }
 
 export interface GarminOvernightMetric {
@@ -69,6 +72,22 @@ export interface GarminOvernightStatus {
   metrics: GarminOvernightMetric[];
 }
 
+export interface GarminHrZone {
+  zone: number;
+  label: string;
+  low_bpm: number | null;
+  seconds: number;
+  duration_text: string;
+  percent: number;
+}
+
+export interface GarminStrengthSet {
+  set_no: number;
+  exercise: string;
+  weight_kg: number | null;
+  reps: number | null;
+}
+
 export interface GarminWorkoutItem {
   id: string;
   name: string;
@@ -89,6 +108,8 @@ export interface GarminWorkoutItem {
   training_load: number | null;
   vo2max: number | null;
   summary_line: string;
+  hr_zones?: GarminHrZone[];
+  strength_sets?: GarminStrengthSet[];
 }
 
 export interface GarminBodySummary {
@@ -106,6 +127,37 @@ export interface GarminBodySummary {
   sedentary_hours: number | null;
 }
 
+export interface GarminTrainingRecovery {
+  live_readiness_score: number | null;
+  live_readiness_level: string | null;
+  recovery_hours: number | null;
+  acute_load: number | null;
+  load_feedback: string | null;
+}
+
+export interface GarminRacePredictions {
+  time_5k: string | null;
+  time_10k: string | null;
+  time_half: string | null;
+  time_full: string | null;
+}
+
+export interface GarminHydration {
+  intake_ml: number;
+  goal_ml: number;
+  sweat_loss_ml: number;
+}
+
+export interface GarminGearItem {
+  uuid: string;
+  name: string;
+  type: string;
+  distance_km: number;
+  max_km: number | null;
+  percent_used: number | null;
+  activities_count: number;
+}
+
 export interface GarminDailyData {
   date: string;
   fetched_at: string;
@@ -118,6 +170,10 @@ export interface GarminDailyData {
   activity: GarminActivity;
   overnight_status?: GarminOvernightStatus;
   body?: GarminBodySummary;
+  training_recovery?: GarminTrainingRecovery;
+  race_predictions?: GarminRacePredictions;
+  hydration?: GarminHydration;
+  gear?: GarminGearItem[];
   today_workouts?: GarminWorkoutItem[];
   recent_workouts?: GarminWorkoutItem[];
 }
@@ -125,8 +181,8 @@ export interface GarminDailyData {
 export interface AppleEventItem {
   id: string;
   title: string;
-  start: string; // HH:MM
-  end: string;   // HH:MM
+  start: string;
+  end: string;
   startIso: string;
   endIso: string;
   durationMinutes: number;
@@ -140,7 +196,7 @@ export interface AppleReminderItem {
   id: string;
   calendarId?: string;
   title: string;
-  due_date?: string | null; // HH:MM or null
+  due_date?: string | null;
   dueIso?: string | null;
   completed: boolean;
   priority: number;
