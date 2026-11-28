@@ -1,0 +1,20 @@
+services:
+  - type: web
+    name: mydaily-backend
+    runtime: docker
+    plan: free
+    region: singapore
+    healthCheckPath: /api/ping
+    envVars:
+      - key: GARMIN_IS_CN
+        value: "true"
+      - key: GARMIN_EMAIL
+        sync: false
+      - key: GARMIN_PASSWORD
+        sync: false
+      - key: GARMIN_TOKEN_JSON
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: API_SECRET_TOKEN
+        sync: false

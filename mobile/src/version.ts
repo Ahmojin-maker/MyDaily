@@ -1,0 +1,66 @@
+export const APP_VERSION = '1.5.0';
+
+export interface ChangelogEntry {
+  version: string;
+  date: string;
+  title: string;
+  changes: string[];
+}
+
+export const CHANGELOG_HISTORY: ChangelogEntry[] = [
+  {
+    version: '1.5.0',
+    date: '2026-11-28',
+    title: '免费云端 24h 部署与安全口令锁',
+    changes: [
+      '支持 Render 免费 Docker 云部署 + cron-job 24小时防休眠保活',
+      '新增佳明免登录凭证云端注入与 API_SECRET_TOKEN 隐私安全锁',
+      '新增 GitHub Actions 免 Mac 一键云编译独立 iOS 安装包 (.ipa) 工作流',
+    ],
+  },
+  {
+    version: '1.4.0',
+    date: '2026-11-28',
+    title: '版本管理与内置更新记录',
+    changes: [
+      '建立版本号递增与 CHANGELOG 更新规范',
+      '设置面板新增当前版本号徽章与历次更新日志查看',
+    ],
+  },
+  {
+    version: '1.3.0',
+    date: '2026-11-28',
+    title: 'iOS 液态玻璃与 120Hz 原生动画',
+    changes: [
+      '底部导航栏与顶栏按钮升级苹果原生 Liquid Glass 液态玻璃材质与滑动胶囊',
+      '全局卡片接入 Reanimated 120Hz 物理弹簧按压回弹与丝滑展开过渡',
+    ],
+  },
+  {
+    version: '1.2.0',
+    date: '2026-11-28',
+    title: '佳明早安睡眠基线范围检测',
+    changes: [
+      '新增夜间 HRV、睡眠心率、呼吸频率、皮肤温度与血氧个人基线对比滑条',
+      '新增早安训练准备度、睡眠充能及建议睡眠时长，并同步接入 Gemini 分析',
+    ],
+  },
+  {
+    version: '1.1.0',
+    date: '2026-11-28',
+    title: '键盘避让修复与 5G 流量穿透',
+    changes: [
+      '修复新建提醒事项与设置弹窗拉起输入法时的键盘遮挡问题',
+      '打通手机纯 5G 流量直连电脑宽带双通道穿透与一键启动脚本',
+    ],
+  },
+  {
+    version: '1.0.0',
+    date: '2026-11-27',
+    title: 'MyDaily 初始版本上线',
+    changes: [
+      '打通佳明中国区全量健康数据、苹果原生日历与提醒事项双向同步',
+      '接入 Google AI Studio (gemini-3.8-flash) 每日管家总结与语音速记提取待办',
+    ],
+  },
+];

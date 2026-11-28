@@ -1,0 +1,1138 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  ActivityIndicator,
+  Alert,
+  Keyboard,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+import { StatusBar } from 'expo-status-bar';
+import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+import {
+  GlassContainer,
+  GlassView,
+  isGlassEffectAPIAvailable,
+  isLiquidGlassAvailable,
+} from 'expo-glass-effect';
+import * as Haptics from 'expo-haptics';
+import { Ionicons } from '@expo/vector-icons';
+import Animated, {
+  FadeIn,
+  FadeInDown,
+  LinearTransition,
+  SlideInDown,
+  useAnimatedStyle,
+  useSharedValue,
+  withSpring,
+} from 'react-native-reanimated';
+
+import type {
+  AppleEventItem,
+  AppleReminderItem,
+  DailyBriefData,
+  GarminDailyData,
+  VoiceActionItem,
+  VoiceNoteItem,
+} from './src/types';
+import {
+  fetchDailyBrief,
+  fetchGarminDaily,
+  fetchVoiceNotes,
+} from './src/services/api';
+import {
+  createAppleReminder,
+  syncAppleCalendarAndReminders,
+  toggleAppleReminder,
+} from './src/services/appleSync';
+import { HealthBentoRow } from './src/components/HealthBentoRow';
+import { HealthDetailView } from './src/components/HealthDetailView';
+import { OvernightStatusCard } from './src/components/OvernightStatusCard';
+import { VoiceMemoSection } from './src/components/VoiceMemoSection';
+import { SettingsModal } from './src/components/SettingsModal';
+import { LiquidGlassTabBar, type NavTabKey } from './src/components/LiquidGlassTabBar';
+import { SpringPressable } from './src/components/SpringPressable';
+
+const LAYOUT_SPRING = LinearTransition.springify().damping(22).stiffness(260);
+const ENTER_SPRING = (delayMs = 0) =>
+  FadeInDown.delay(delayMs).springify().damping(22).stiffness(260).mass(0.78);
+
+function formatDateOffset(offsetDays: number): string {
+  const dt = new Date();
+  dt.setDate(dt.getDate() + offsetDays);
+  const y = dt.getFullYear();
+  const m = String(dt.getMonth() + 1).padStart(2, '0');
+  const d = String(dt.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function DashboardScreen() {
+  const [dayOffset, setDayOffset] = useState<0 | -1>(0);
+  const [activeTab, setActiveTab] = useState<NavTabKey>('today');
+
+  const [health, setHealth] = useState<GarminDailyData | null>(null);
+  const [events, setEvents] = useState<AppleEventItem[]>([]);
+  const [reminders, setReminders] = useState<AppleReminderItem[]>([]);
+  const [voiceNotes, setVoiceNotes] = useState<VoiceNoteItem[]>([]);
+  const [brief, setBrief] = useState<DailyBriefData | null>(null);
+
+  const [loading, setLoading] = useState<boolean>(true);
+  const [refreshing, setRefreshing] = useState<boolean>(false);
+  const [briefRefreshing, setBriefRefreshing] = useState<boolean>(false);
+  const [bannerExpanded, setBannerExpanded] = useState<boolean>(true);
+  const [syncHint, setSyncHint] = useState<string>('');
+
+  const [settingsOpen, setSettingsOpen] = useState<boolean>(false);
+  const [addTodoOpen, setAddTodoOpen] = useState<boolean>(false);
+  const [newTodoTitle, setNewTodoTitle] = useState<string>('');
+  const [newTodoTime, setNewTodoTime] = useState<string>('');
+  const [newTodoNotes, setNewTodoNotes] = useState<string>('');
+
+  const bannerChevron = useSharedValue(180);
+  useEffect(() => {
+    bannerChevron.value = withSpring(bannerExpanded ? 180 : 0, {
+      damping: 20,
+      stiffness: 280,
+    });
+  }, [bannerExpanded, bannerChevron]);
+
+  const bannerChevronStyle = useAnimatedStyle(() => ({
+    transform: [{ rotate: `${bannerChevron.value}deg` }],
+  }));
+
+  const canUseGlassBtn =
+    Platform.OS === 'ios' &&
+    isGlassEffectAPIAvailable() &&
+    isLiquidGlassAvailable();
+
+  const dateStr = useMemo(() => formatDateOffset(dayOffset), [dayOffset]);
+
+  const loadAll = useCallback(
+    async (forceRefresh = false) => {
+      try {
+        if (!forceRefresh) setLoading(true);
+
+        const [appleRes, garminRes, vNotes] = await Promise.all([
+          syncAppleCalendarAndReminders(dateStr),
+          fetchGarminDaily(dateStr, forceRefresh),
+          fetchVoiceNotes(dateStr),
+        ]);
+
+        setEvents(appleRes.events);
+        setReminders(appleRes.reminders);
+        setVoiceNotes(vNotes);
+        setHealth(garminRes.data);
+
+        if (garminRes.error) {
+          setSyncHint(garminRes.error);
+        } else if (garminRes.data) {
+          const steps = garminRes.data.activity?.steps;
+          const timePart = garminRes.data.fetched_at?.slice(11, 16) || '';
+          setSyncHint(
+            `已同步佳明 (${timePart})` +
+              (steps != null ? ` · 今日 ${steps.toLocaleString()} 步` : '') +
+              (!appleRes.calendarGranted || !appleRes.remindersGranted
+                ? ' · 请在系统设置开启日历/提醒权限'
+                : '')
+          );
+        }
+
+        const aiBrief = await fetchDailyBrief(
+          dateStr,
+          garminRes.data,
+          appleRes.events,
+          appleRes.reminders,
+          forceRefresh
+        );
+        setBrief(aiBrief);
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
+      }
+    },
+    [dateStr]
+  );
+
+  useEffect(() => {
+    loadAll(false);
+  }, [loadAll]);
+
+  const handlePullRefresh = () => {
+    setRefreshing(true);
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    loadAll(true);
+  };
+
+  const handleSwitchDay = (nextOffset: 0 | -1) => {
+    if (nextOffset !== dayOffset) {
+      Haptics.selectionAsync().catch(() => {});
+      setDayOffset(nextOffset);
+    }
+  };
+
+  const handleForceBrief = async () => {
+    setBriefRefreshing(true);
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    const updated = await fetchDailyBrief(dateStr, health, events, reminders, true);
+    if (updated) setBrief(updated);
+    setBriefRefreshing(false);
+  };
+
+  const handleToggleReminder = async (item: AppleReminderItem) => {
+    const next = !item.completed;
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    setReminders((prev) =>
+      prev.map((r) => (r.id === item.id ? { ...r, completed: next } : r))
+    );
+    try {
+      await toggleAppleReminder(item.id, next);
+    } catch (err: any) {
+      Alert.alert('更新提醒事项失败', err?.message || '请检查权限');
+      loadAll(false);
+    }
+  };
+
+  const handleCreateReminder = async () => {
+    if (!newTodoTitle.trim()) return;
+    try {
+      await createAppleReminder(newTodoTitle, newTodoNotes, newTodoTime || null, dateStr);
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+      setNewTodoTitle('');
+      setNewTodoTime('');
+      setNewTodoNotes('');
+      setAddTodoOpen(false);
+      const appleRes = await syncAppleCalendarAndReminders(dateStr);
+      if (Platform.OS !== 'ios') {
+        setReminders((prev) => [
+          {
+            id: `demo-${Date.now()}`,
+            title: newTodoTitle.trim(),
+            due_date: newTodoTime || null,
+            completed: false,
+            priority: 1,
+            notes: newTodoNotes || null,
+            list_title: '提醒事项',
+          },
+          ...prev,
+        ]);
+      } else {
+        setReminders(appleRes.reminders);
+      }
+    } catch (err: any) {
+      Alert.alert('新建提醒失败', err?.message || '请检查提醒事项权限');
+    }
+  };
+
+  const handleAddVoiceAction = async (act: VoiceActionItem) => {
+    try {
+      await createAppleReminder(act.title, '来自 MyDaily 语音速记', act.due_time_hint, dateStr);
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+      Alert.alert('已写入苹果提醒事项', `「${act.title}」已同步到手机系统提醒事项！`);
+      const appleRes = await syncAppleCalendarAndReminders(dateStr);
+      if (Platform.OS === 'ios') {
+        setReminders(appleRes.reminders);
+      }
+    } catch (err: any) {
+      Alert.alert('添加失败', err?.message || '请检查提醒事项权限');
+    }
+  };
+
+  const priorityItems = useMemo(() => {
+    const incompleteRems = reminders.filter((r) => !r.completed);
+    const list: Array<
+      | { kind: 'event'; time: string; title: string; sub: string; raw: AppleEventItem }
+      | { kind: 'reminder'; time: string; title: string; sub: string; raw: AppleReminderItem }
+    > = [];
+
+    for (const ev of events.slice(0, 2)) {
+      list.push({
+        kind: 'event',
+        time: ev.start || '日程',
+        title: ev.title,
+        sub: [ev.calendar_title, ev.location].filter(Boolean).join(' · ') || '苹果日历日程',
+        raw: ev,
+      });
+    }
+    for (const rem of incompleteRems.slice(0, 3)) {
+      list.push({
+        kind: 'reminder',
+        time: rem.due_date || '待办',
+        title: rem.title,
+        sub: rem.notes || `来自「${rem.list_title || '提醒事项'}」`,
+        raw: rem,
+      });
+    }
+    return list.slice(0, 4);
+  }, [events, reminders]);
+
+  const timelineBlocks = useMemo(() => {
+    const blocks: Array<{
+      id: string;
+      sortKey: string;
+      badgeText: string;
+      dotColor: string;
+      title: string;
+      subtitle?: string;
+      kind: 'event' | 'voice' | 'reminder';
+      reminderRef?: AppleReminderItem;
+    }> = [];
+
+    for (const ev of events) {
+      blocks.push({
+        id: `ev-${ev.id}`,
+        sortKey: ev.all_day ? '00:00' : ev.start,
+        badgeText: ev.all_day
+          ? '全天日程'
+          : `${ev.start} - ${ev.end} · ${ev.durationMinutes} 分钟`,
+        dotColor: ev.color || '#3B82F6',
+        title: ev.title,
+        subtitle: ev.location ? `📍 ${ev.location}` : `📅 ${ev.calendar_title || '苹果日历'}`,
+        kind: 'event',
+      });
+    }
+
+    for (const vn of voiceNotes) {
+      blocks.push({
+        id: `vn-${vn.id}`,
+        sortKey: vn.created_time || '12:00',
+        badgeText:
+          `${vn.created_time} 起` +
+          (vn.duration_seconds > 0 ? ` · ${Math.round(vn.duration_seconds)} 秒` : ' · 语音速记'),
+        dotColor: '#8B5CF6',
+        title: vn.title,
+        subtitle: vn.transcript,
+        kind: 'voice',
+      });
+    }
+
+    for (const rem of reminders) {
+      if (rem.due_date) {
+        blocks.push({
+          id: `rem-${rem.id}`,
+          sortKey: rem.due_date,
+          badgeText: `${rem.due_date} 截止 · 提醒事项`,
+          dotColor: rem.completed ? '#A1A1AA' : '#F59E0B',
+          title: rem.title,
+          subtitle: rem.notes || undefined,
+          kind: 'reminder',
+          reminderRef: rem,
+        });
+      }
+    }
+
+    return blocks.sort((a, b) => a.sortKey.localeCompare(b.sortKey));
+  }, [events, voiceNotes, reminders]);
+
+  const incompleteCount = reminders.filter((r) => !r.completed).length;
+
+  const renderTopRightIcon = (
+    iconName: keyof typeof Ionicons.glyphMap,
+    size: number,
+    onPress: () => void
+  ) => {
+    if (canUseGlassBtn) {
+      return (
+        <SpringPressable scaleDown={0.9} onPress={onPress}>
+          <GlassView
+            glassEffectStyle="regular"
+            isInteractive
+            colorScheme="light"
+            style={styles.glassIconBtn}
+          >
+            <Ionicons name={iconName} size={size} color="#18181B" />
+          </GlassView>
+        </SpringPressable>
+      );
+    }
+    return (
+      <SpringPressable style={styles.iconBtn} scaleDown={0.9} onPress={onPress}>
+        <Ionicons name={iconName} size={size} color="#27272A" />
+      </SpringPressable>
+    );
+  };
+
+  return (
+    <SafeAreaView style={styles.safeArea} edges={['top']}>
+      <StatusBar style="dark" />
+
+      {/* Top Header Bar */}
+      <View style={styles.topBar}>
+        <View style={styles.daySwitchRow}>
+          <SpringPressable scaleDown={0.94} onPress={() => handleSwitchDay(-1)}>
+            <Text style={dayOffset === -1 ? styles.dayActiveTxt : styles.dayMutedTxt}>
+              昨天
+            </Text>
+          </SpringPressable>
+
+          <SpringPressable
+            style={styles.todayTitleWrap}
+            scaleDown={0.94}
+            onPress={() => handleSwitchDay(0)}
+          >
+            <Text style={dayOffset === 0 ? styles.dayActiveTxt : styles.dayMutedTxt}>
+              今天
+            </Text>
+            <Ionicons
+              name="chevron-down"
+              size={16}
+              color="#18181B"
+              style={{ marginTop: 4 }}
+            />
+          </SpringPressable>
+        </View>
+
+        {canUseGlassBtn ? (
+          <GlassContainer spacing={8} style={styles.topRightIcons}>
+            {renderTopRightIcon('add', 23, () => setAddTodoOpen(true))}
+            {renderTopRightIcon('sync-outline', 19, handlePullRefresh)}
+            {renderTopRightIcon('settings-outline', 19, () => setSettingsOpen(true))}
+          </GlassContainer>
+        ) : (
+          <View style={styles.topRightIcons}>
+            {renderTopRightIcon('add', 23, () => setAddTodoOpen(true))}
+            {renderTopRightIcon('sync-outline', 19, handlePullRefresh)}
+            {renderTopRightIcon('settings-outline', 19, () => setSettingsOpen(true))}
+          </View>
+        )}
+      </View>
+
+      {/* Main Scrollable Content */}
+      <ScrollView
+        style={styles.scroll}
+        contentContainerStyle={styles.scrollContent}
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={handlePullRefresh} tintColor="#18181B" />
+        }
+      >
+        {activeTab === 'today' && (
+          <Animated.View
+            key={`today-${dateStr}`}
+            entering={ENTER_SPRING(0)}
+            layout={LAYOUT_SPRING}
+          >
+            {/* 1. Dark AI Status Capsule */}
+            <Animated.View layout={LAYOUT_SPRING} style={styles.darkCapsuleWrap}>
+              <SpringPressable
+                style={styles.darkCapsule}
+                scaleDown={0.982}
+                onPress={handleForceBrief}
+              >
+                <View style={styles.capsuleTopRow}>
+                  <View style={styles.sparkleCircle}>
+                    {briefRefreshing ? (
+                      <ActivityIndicator size="small" color="#FBBF24" />
+                    ) : (
+                      <Ionicons name="sparkles" size={15} color="#FDE68A" />
+                    )}
+                  </View>
+                  <Animated.View layout={LAYOUT_SPRING} style={{ flex: 1 }}>
+                    <Text style={styles.capsuleTitle} numberOfLines={1}>
+                      {brief?.headline || (loading ? '正在整理今日健康与日程...' : '点击生成今日状态总结')}
+                    </Text>
+                    {bannerExpanded && !!brief?.advice && (
+                      <Animated.Text entering={FadeIn.duration(180)} style={styles.capsuleSub}>
+                        {brief.advice}
+                      </Animated.Text>
+                    )}
+                  </Animated.View>
+                  <Pressable
+                    hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+                    onPress={() => {
+                      Haptics.selectionAsync().catch(() => {});
+                      setBannerExpanded((v) => !v);
+                    }}
+                  >
+                    <Animated.View style={bannerChevronStyle}>
+                      <Ionicons name="chevron-down" size={18} color="#9CA3AF" />
+                    </Animated.View>
+                  </Pressable>
+                </View>
+              </SpringPressable>
+
+              <View style={styles.capsuleFooterBar}>
+                <Text style={styles.capsuleFooterTxt} numberOfLines={1}>
+                  {syncHint || '下拉刷新同步最新佳明手表、日历与提醒事项'}
+                </Text>
+                {brief?.source === 'gemini' && (
+                  <Text style={styles.geminiBadge}>Gemini AI</Text>
+                )}
+              </View>
+            </Animated.View>
+
+            {/* 2. Three-Column Garmin Health Bento Grid */}
+            <Animated.View entering={ENTER_SPRING(35)} layout={LAYOUT_SPRING}>
+              <HealthBentoRow
+                health={health}
+                loading={loading}
+                onPressCard={() => {
+                  Haptics.selectionAsync().catch(() => {});
+                  setActiveTab('health');
+                }}
+              />
+            </Animated.View>
+
+            {/* 2.5 Garmin Morning Overnight Vitals Baseline Range Check */}
+            <Animated.View entering={ENTER_SPRING(65)} layout={LAYOUT_SPRING}>
+              <OvernightStatusCard overnight={health?.overnight_status} compact />
+            </Animated.View>
+
+            {/* 3. "今天的重点" Card */}
+            <Animated.View
+              entering={ENTER_SPRING(95)}
+              layout={LAYOUT_SPRING}
+              style={styles.sectionCard}
+            >
+              <View style={styles.cardHeaderRow}>
+                <Text style={styles.sectionTitle}>今天的重点</Text>
+                <Text style={styles.updatedTimeTxt}>
+                  {brief?.generated_at ? `${brief.generated_at} 更新` : dateStr.slice(5)}
+                </Text>
+              </View>
+
+              <Text style={styles.overviewSentence}>
+                {brief?.highlight_overview || '结合佳明身体电量合理分配今日日程与待办'}
+              </Text>
+
+              {priorityItems.length === 0 ? (
+                <SpringPressable
+                  style={styles.emptyPriorityBtn}
+                  onPress={() => setAddTodoOpen(true)}
+                >
+                  <Ionicons name="add-circle-outline" size={18} color="#71717A" />
+                  <Text style={styles.emptyPriorityTxt}>今日暂无重点事项，点此添加一条提醒事项</Text>
+                </SpringPressable>
+              ) : (
+                <View style={styles.priorityList}>
+                  {priorityItems.map((item, idx) => (
+                    <SpringPressable
+                      key={`${item.kind}-${idx}`}
+                      style={[
+                        styles.priorityRow,
+                        idx > 0 && styles.priorityRowBorder,
+                      ]}
+                      scaleDown={0.982}
+                      onPress={() => {
+                        if (item.kind === 'reminder') {
+                          handleToggleReminder(item.raw);
+                        }
+                      }}
+                    >
+                      <Text style={styles.priorityTime}>{item.time}</Text>
+                      <View style={styles.priorityBody}>
+                        <View style={styles.priorityTitleLine}>
+                          {item.kind === 'reminder' && (
+                            <Ionicons
+                              name={item.raw.completed ? 'checkbox' : 'square-outline'}
+                              size={17}
+                              color={item.raw.completed ? '#10B981' : '#52525B'}
+                              style={{ marginRight: 5 }}
+                            />
+                          )}
+                          <Text
+                            style={[
+                              styles.priorityTitle,
+                              item.kind === 'reminder' &&
+                                item.raw.completed &&
+                                styles.completedStrike,
+                            ]}
+                            numberOfLines={1}
+                          >
+                            {item.title}
+                          </Text>
+                        </View>
+                        <Text style={styles.prioritySub} numberOfLines={2}>
+                          {item.sub}
+                        </Text>
+                      </View>
+                      <Ionicons name="chevron-forward" size={15} color="#D4D4D8" />
+                    </SpringPressable>
+                  ))}
+                </View>
+              )}
+            </Animated.View>
+
+            {/* 4. "今天的时段" Section */}
+            <Animated.View entering={ENTER_SPRING(125)} layout={LAYOUT_SPRING}>
+              <View style={styles.timelineHeaderRow}>
+                <Text style={styles.sectionTitle}>今天的时段</Text>
+                <Text style={styles.updatedTimeTxt}>
+                  共 {timelineBlocks.length} 个时段记录
+                </Text>
+              </View>
+
+              {timelineBlocks.length === 0 ? (
+                <View style={styles.emptyTimelineCard}>
+                  <Text style={styles.emptyTimelineTxt}>
+                    今天时间很充裕，没有固定时间块的会议或语音记录
+                  </Text>
+                </View>
+              ) : (
+                <View style={{ gap: 10 }}>
+                  {timelineBlocks.map((b) => (
+                    <Animated.View key={b.id} layout={LAYOUT_SPRING}>
+                      <SpringPressable
+                        style={styles.timeBlockCard}
+                        scaleDown={0.98}
+                        onPress={() => {
+                          if (b.kind === 'voice') setActiveTab('voice');
+                          if (b.kind === 'reminder' && b.reminderRef) {
+                            handleToggleReminder(b.reminderRef);
+                          }
+                        }}
+                      >
+                        <View style={styles.timeBlockTop}>
+                          <View style={[styles.dot, { backgroundColor: b.dotColor }]} />
+                          <Text style={styles.timeBlockMeta}>{b.badgeText}</Text>
+                          <Ionicons
+                            name="chevron-forward"
+                            size={14}
+                            color="#D4D4D8"
+                            style={{ marginLeft: 'auto' }}
+                          />
+                        </View>
+                        <Text
+                          style={[
+                            styles.timeBlockTitle,
+                            b.reminderRef?.completed && styles.completedStrike,
+                          ]}
+                        >
+                          {b.title}
+                        </Text>
+                        {!!b.subtitle && (
+                          <Text style={styles.timeBlockSub} numberOfLines={2}>
+                            {b.subtitle}
+                          </Text>
+                        )}
+                      </SpringPressable>
+                    </Animated.View>
+                  ))}
+                </View>
+              )}
+            </Animated.View>
+          </Animated.View>
+        )}
+
+        {activeTab === 'todos' && (
+          <Animated.View
+            key={`todos-${dateStr}`}
+            entering={ENTER_SPRING(0)}
+            layout={LAYOUT_SPRING}
+            style={{ gap: 12 }}
+          >
+            <View style={styles.todosHeaderCard}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.sectionTitle}>苹果提醒事项</Text>
+                <Text style={styles.updatedTimeTxt}>
+                  未完成 {incompleteCount} 项 · 勾选后实时同步回系统提醒事项
+                </Text>
+              </View>
+              <SpringPressable
+                style={styles.newTodoPill}
+                onPress={() => setAddTodoOpen(true)}
+              >
+                <Ionicons name="add" size={18} color="#FFFFFF" />
+                <Text style={styles.newTodoPillTxt}>新建</Text>
+              </SpringPressable>
+            </View>
+
+            {reminders.length === 0 ? (
+              <View style={styles.emptyTimelineCard}>
+                <Text style={styles.emptyTimelineTxt}>没有待办事项，享受轻松的一天吧！</Text>
+              </View>
+            ) : (
+              reminders.map((rem) => (
+                <Animated.View key={rem.id} layout={LAYOUT_SPRING}>
+                  <SpringPressable
+                    style={styles.todoCard}
+                    scaleDown={0.98}
+                    onPress={() => handleToggleReminder(rem)}
+                  >
+                    <Ionicons
+                      name={rem.completed ? 'checkmark-circle' : 'ellipse-outline'}
+                      size={23}
+                      color={rem.completed ? '#10B981' : '#71717A'}
+                    />
+                    <View style={{ flex: 1 }}>
+                      <Text
+                        style={[
+                          styles.todoCardTitle,
+                          rem.completed && styles.completedStrike,
+                        ]}
+                      >
+                        {rem.title}
+                      </Text>
+                      <Text style={styles.todoCardMeta}>
+                        {[rem.list_title, rem.due_date ? `截止 ${rem.due_date}` : null, rem.notes]
+                          .filter(Boolean)
+                          .join(' · ') || '提醒事项'}
+                      </Text>
+                    </View>
+                  </SpringPressable>
+                </Animated.View>
+              ))
+            )}
+          </Animated.View>
+        )}
+
+        {activeTab === 'voice' && (
+          <Animated.View key={`voice-${dateStr}`} entering={ENTER_SPRING(0)} layout={LAYOUT_SPRING}>
+            <VoiceMemoSection
+              dateStr={dateStr}
+              notes={voiceNotes}
+              onNotesChanged={async () => {
+                const v = await fetchVoiceNotes(dateStr);
+                setVoiceNotes(v);
+              }}
+              onAddActionToReminders={handleAddVoiceAction}
+            />
+          </Animated.View>
+        )}
+
+        {activeTab === 'health' && (
+          <Animated.View key={`health-${dateStr}`} entering={ENTER_SPRING(0)} layout={LAYOUT_SPRING}>
+            <HealthDetailView health={health} />
+          </Animated.View>
+        )}
+      </ScrollView>
+
+      {/* Bottom Floating Apple Liquid Glass Tab Bar */}
+      <LiquidGlassTabBar
+        activeTab={activeTab}
+        onSelectTab={setActiveTab}
+        eventsCount={events.length}
+        incompleteCount={incompleteCount}
+      />
+
+      {/* Quick Add Apple Reminder Modal (Fade Backdrop + iOS Spring Sheet) */}
+      <Modal
+        visible={addTodoOpen}
+        animationType="fade"
+        transparent
+        onRequestClose={() => setAddTodoOpen(false)}
+      >
+        <KeyboardAvoidingView
+          style={styles.modalBackdrop}
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        >
+          <Pressable
+            style={StyleSheet.absoluteFill}
+            onPress={() => {
+              Keyboard.dismiss();
+              setAddTodoOpen(false);
+            }}
+          />
+          <Animated.View
+            entering={SlideInDown.springify().damping(24).stiffness(280)}
+            style={styles.modalSheet}
+          >
+            <View style={styles.sheetGrabber} />
+            <View style={styles.cardHeaderRow}>
+              <Text style={styles.sectionTitle}>新建苹果提醒事项</Text>
+              <SpringPressable onPress={() => setAddTodoOpen(false)}>
+                <Ionicons name="close-circle" size={26} color="#A1A1AA" />
+              </SpringPressable>
+            </View>
+            <TextInput
+              style={styles.modalInput}
+              placeholder="要做什么？（如：下午三点给客户发方案）"
+              placeholderTextColor="#A1A1AA"
+              value={newTodoTitle}
+              onChangeText={setNewTodoTitle}
+              returnKeyType="next"
+              autoFocus
+            />
+            <TextInput
+              style={styles.modalInput}
+              placeholder="提醒时间（选填，格式如 15:30）"
+              placeholderTextColor="#A1A1AA"
+              value={newTodoTime}
+              onChangeText={setNewTodoTime}
+              keyboardType="numbers-and-punctuation"
+              returnKeyType="next"
+            />
+            <TextInput
+              style={styles.modalInput}
+              placeholder="备注说明（选填）"
+              placeholderTextColor="#A1A1AA"
+              value={newTodoNotes}
+              onChangeText={setNewTodoNotes}
+              returnKeyType="done"
+              onSubmitEditing={handleCreateReminder}
+            />
+            <SpringPressable style={styles.modalSaveBtn} onPress={handleCreateReminder}>
+              <Text style={styles.modalSaveTxt}>添加到 iPhone 提醒事项</Text>
+            </SpringPressable>
+          </Animated.View>
+        </KeyboardAvoidingView>
+      </Modal>
+
+      {/* Settings Modal */}
+      <SettingsModal
+        visible={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        onSaved={() => loadAll(true)}
+      />
+    </SafeAreaView>
+  );
+}
+
+export default function App() {
+  return (
+    <SafeAreaProvider>
+      <DashboardScreen />
+    </SafeAreaProvider>
+  );
+}
+
+const styles = StyleSheet.create({
+  safeArea: {
+    flex: 1,
+    backgroundColor: '#F5F4F0',
+  },
+  topBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 18,
+    paddingTop: 6,
+    paddingBottom: 10,
+  },
+  daySwitchRow: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: 14,
+  },
+  todayTitleWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  dayActiveTxt: {
+    fontSize: 27,
+    fontWeight: '800',
+    color: '#18181B',
+    letterSpacing: -0.5,
+  },
+  dayMutedTxt: {
+    fontSize: 18,
+    fontWeight: '600',
+    color: '#A1A1AA',
+  },
+  topRightIcons: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+  },
+  iconBtn: {
+    width: 35,
+    height: 35,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(255,255,255,0.78)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.95)',
+  },
+  glassIconBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  scroll: {
+    flex: 1,
+  },
+  scrollContent: {
+    paddingHorizontal: 15,
+    paddingTop: 4,
+    paddingBottom: 120,
+  },
+  darkCapsuleWrap: {
+    backgroundColor: '#EBEAE4',
+    borderRadius: 20,
+    padding: 4,
+    marginBottom: 12,
+    overflow: 'hidden',
+  },
+  darkCapsule: {
+    backgroundColor: '#1E222B',
+    borderRadius: 17,
+    paddingHorizontal: 14,
+    paddingVertical: 13,
+  },
+  capsuleTopRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+  },
+  sparkleCircle: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    backgroundColor: 'rgba(255,255,255,0.1)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 1,
+  },
+  capsuleTitle: {
+    fontSize: 14.5,
+    fontWeight: '700',
+    color: '#F9FAFB',
+  },
+  capsuleSub: {
+    fontSize: 12.5,
+    color: '#D1D5DB',
+    marginTop: 4,
+    lineHeight: 18.5,
+  },
+  capsuleFooterBar: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+  },
+  capsuleFooterTxt: {
+    fontSize: 11.5,
+    color: '#71717A',
+    flex: 1,
+  },
+  geminiBadge: {
+    fontSize: 10.5,
+    fontWeight: '700',
+    color: '#4F46E5',
+    marginLeft: 8,
+  },
+  sectionCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 20,
+    padding: 16,
+    marginBottom: 16,
+    borderWidth: 1,
+    borderColor: 'rgba(0,0,0,0.035)',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.03,
+    shadowRadius: 6,
+    elevation: 1,
+  },
+  cardHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  sectionTitle: {
+    fontSize: 17,
+    fontWeight: '800',
+    color: '#18181B',
+  },
+  updatedTimeTxt: {
+    fontSize: 12,
+    color: '#A1A1AA',
+  },
+  overviewSentence: {
+    fontSize: 14,
+    color: '#3F3F46',
+    marginTop: 6,
+    marginBottom: 12,
+    lineHeight: 20,
+    fontWeight: '500',
+  },
+  emptyPriorityBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingVertical: 10,
+  },
+  emptyPriorityTxt: {
+    fontSize: 13,
+    color: '#71717A',
+  },
+  priorityList: {
+    marginTop: 2,
+  },
+  priorityRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    paddingVertical: 11,
+    gap: 12,
+  },
+  priorityRowBorder: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: '#F4F4F5',
+  },
+  priorityTime: {
+    width: 44,
+    fontSize: 13.5,
+    fontWeight: '600',
+    color: '#52525B',
+    marginTop: 1,
+  },
+  priorityBody: {
+    flex: 1,
+    gap: 3,
+  },
+  priorityTitleLine: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  priorityTitle: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#18181B',
+    flex: 1,
+  },
+  prioritySub: {
+    fontSize: 12.5,
+    color: '#71717A',
+    lineHeight: 17.5,
+  },
+  completedStrike: {
+    textDecorationLine: 'line-through',
+    color: '#A1A1AA',
+  },
+  timelineHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: 4,
+    marginBottom: 10,
+  },
+  emptyTimelineCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 18,
+    padding: 20,
+    alignItems: 'center',
+  },
+  emptyTimelineTxt: {
+    fontSize: 13,
+    color: '#A1A1AA',
+  },
+  timeBlockCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 18,
+    padding: 15,
+    borderWidth: 1,
+    borderColor: 'rgba(0,0,0,0.035)',
+    gap: 5,
+  },
+  timeBlockTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+  },
+  dot: {
+    width: 7,
+    height: 7,
+    borderRadius: 3.5,
+  },
+  timeBlockMeta: {
+    fontSize: 12,
+    color: '#71717A',
+    fontWeight: '500',
+  },
+  timeBlockTitle: {
+    fontSize: 15.5,
+    fontWeight: '700',
+    color: '#18181B',
+    marginTop: 1,
+  },
+  timeBlockSub: {
+    fontSize: 13,
+    color: '#71717A',
+    lineHeight: 18.5,
+  },
+  todosHeaderCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 20,
+    padding: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  newTodoPill: {
+    backgroundColor: '#1E222B',
+    paddingHorizontal: 13,
+    paddingVertical: 8,
+    borderRadius: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  newTodoPillTxt: {
+    color: '#FFFFFF',
+    fontSize: 13.5,
+    fontWeight: '600',
+  },
+  todoCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 18,
+    padding: 15,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  todoCardTitle: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: '#18181B',
+  },
+  todoCardMeta: {
+    fontSize: 12,
+    color: '#71717A',
+    marginTop: 3,
+  },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.34)',
+    justifyContent: 'flex-end',
+  },
+  modalSheet: {
+    backgroundColor: '#FFFFFF',
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    paddingHorizontal: 22,
+    paddingTop: 10,
+    paddingBottom: 34,
+    gap: 12,
+  },
+  sheetGrabber: {
+    width: 38,
+    height: 4.5,
+    borderRadius: 3,
+    backgroundColor: '#E4E4E7',
+    alignSelf: 'center',
+    marginBottom: 4,
+  },
+  modalInput: {
+    backgroundColor: '#F4F4F5',
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    fontSize: 15,
+    color: '#18181B',
+  },
+  modalSaveBtn: {
+    backgroundColor: '#1E222B',
+    borderRadius: 14,
+    paddingVertical: 14,
+    alignItems: 'center',
+    marginTop: 4,
+  },
+  modalSaveTxt: {
+    color: '#FFFFFF',
+    fontSize: 15,
+    fontWeight: '600',
+  },
+});

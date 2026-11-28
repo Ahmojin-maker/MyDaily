@@ -1,0 +1,23 @@
+# Secrets & tokens
+.env
+*.env
+!.env.example
+!backend/.env.example
+backend/.env
+backend/render_secrets.env
+backend/.garmin_tokens/
+*.garmin_tokens/
+backend/data/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+backend/.venv/
+backend/sample_today_garmin.json
+
+# Node / Expo (for Step 2+)
+node_modules/
+.expo/
+dist/
+*.ipa

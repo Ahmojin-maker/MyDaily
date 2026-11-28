@@ -1,0 +1,297 @@
+from __future__ import annotations
+
+import json
+import os
+import secrets
+import time
+import uuid
+from datetime import datetime, timezone, timedelta
+from pathlib import Path
+from typing import Any
+
+from dotenv import load_dotenv
+from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, Field
+
+from ai_service import analyze_voice_memo, generate_daily_brief, get_gemini_key
+from garmin_service import BASE_DIR, ENV_PATH, create_garmin_client, fetch_daily_health
+
+CN_TZ = timezone(timedelta(hours=8))
+DATA_DIR = BASE_DIR / "data"
+GARMIN_CACHE_DIR = DATA_DIR / "garmin_cache"
+BRIEF_CACHE_DIR = DATA_DIR / "brief_cache"
+VOICE_DIR = DATA_DIR / "voice_notes"
+
+for d in (GARMIN_CACHE_DIR, BRIEF_CACHE_DIR, VOICE_DIR):
+    d.mkdir(parents=True, exist_ok=True)
+
+app = FastAPI(title="MyDaily Personal Backend", version="1.5.0")
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+def _get_api_secret() -> str:
+    load_dotenv(ENV_PATH, override=True)
+    return (os.getenv("API_SECRET_TOKEN") or "").strip()
+
+
+@app.middleware("http")
+async def verify_api_token_middleware(request: Request, call_next):
+    # Allow CORS preflight & public keep-alive /api/ping (used by cron-job.org)
+    if request.method == "OPTIONS" or request.url.path in ("/", "/api/ping"):
+        return await call_next(request)
+
+    expected = _get_api_secret()
+    if expected and request.url.path.startswith("/api/"):
+        provided = (
+            request.headers.get("X-API-Token")
+            or request.query_params.get("token")
+            or ""
+        ).strip()
+        if not secrets.compare_digest(provided, expected):
+            return JSONResponse(
+                status_code=401,
+                content={"detail": "访问口令无效或未填写，请在手机设置中填入 API_SECRET_TOKEN"},
+            )
+    return await call_next(request)
+
+_garmin_client = None
+
+
+def _get_client(force_reconnect: bool = False):
+    global _garmin_client
+    if _garmin_client is None or force_reconnect:
+        _garmin_client = create_garmin_client()
+    return _garmin_client
+
+
+class CalendarEventItem(BaseModel):
+    id: str = ""
+    title: str
+    start: str = ""
+    end: str = ""
+    all_day: bool = False
+    location: str | None = None
+    calendar_title: str | None = None
+
+
+class ReminderItem(BaseModel):
+    id: str = ""
+    title: str
+    due_date: str | None = None
+    completed: bool = False
+    priority: int = 0
+    notes: str | None = None
+    list_title: str | None = None
+
+
+class DailyBriefRequest(BaseModel):
+    date: str
+    health: dict[str, Any] | None = None
+    events: list[CalendarEventItem] = Field(default_factory=list)
+    reminders: list[ReminderItem] = Field(default_factory=list)
+    force: bool = False
+
+
+@app.get("/api/ping")
+def ping(request: Request) -> dict[str, Any]:
+    expected = _get_api_secret()
+    provided = (request.headers.get("X-API-Token") or "").strip()
+    token_ok = True if not expected else secrets.compare_digest(provided, expected)
+    return {
+        "ok": True,
+        "service": "MyDaily Backend",
+        "version": "1.5.0",
+        "auth_required": bool(expected),
+        "token_valid": token_ok,
+        "server_time": datetime.now(CN_TZ).strftime("%Y-%m-%d %H:%M:%S"),
+        "gemini_configured": bool(get_gemini_key()),
+    }
+
+
+@app.get("/api/garmin/daily")
+def get_garmin_daily(
+    date: str | None = Query(default=None, description="YYYY-MM-DD"),
+    refresh: bool = Query(default=False, description="Force bypass local cache"),
+    ttl_seconds: int = Query(default=600, description="Cache TTL in seconds"),
+) -> dict[str, Any]:
+    target_date = date or datetime.now(CN_TZ).date().isoformat()
+    cache_file = GARMIN_CACHE_DIR / f"{target_date}.json"
+
+    if not refresh and cache_file.exists():
+        age = time.time() - cache_file.stat().st_mtime
+        if age < ttl_seconds:
+            try:
+                cached = json.loads(cache_file.read_text(encoding="utf-8"))
+                cached["from_cache"] = True
+                return cached
+            except Exception:
+                pass
+
+    try:
+        client = _get_client(force_reconnect=False)
+        data = fetch_daily_health(client, target_date=target_date)
+    except Exception:
+        try:
+            client = _get_client(force_reconnect=True)
+            data = fetch_daily_health(client, target_date=target_date)
+        except Exception as exc:
+            # Return stale cache if available so offline/rate-limit never blanks the UI
+            if cache_file.exists():
+                cached = json.loads(cache_file.read_text(encoding="utf-8"))
+                cached["from_cache"] = True
+                cached["sync_warning"] = str(exc)
+                return cached
+            raise HTTPException(status_code=502, detail=f"拉取佳明数据失败: {exc}") from exc
+
+    data["from_cache"] = False
+    cache_file.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    return data
+
+
+@app.post("/api/ai/daily-brief")
+def create_daily_brief(req: DailyBriefRequest) -> dict[str, Any]:
+    return generate_daily_brief(
+        date_str=req.date,
+        health=req.health,
+        events=[e.model_dump() for e in req.events],
+        reminders=[r.model_dump() for r in req.reminders],
+        cache_dir=BRIEF_CACHE_DIR,
+        force=req.force,
+    )
+
+
+def _voice_index_file(date_str: str) -> Path:
+    return VOICE_DIR / f"notes_{date_str}.json"
+
+
+def _load_voice_notes(date_str: str) -> list[dict[str, Any]]:
+    idx = _voice_index_file(date_str)
+    if not idx.exists():
+        return []
+    try:
+        return json.loads(idx.read_text(encoding="utf-8"))
+    except Exception:
+        return []
+
+
+def _save_voice_notes(date_str: str, notes: list[dict[str, Any]]) -> None:
+    _voice_index_file(date_str).write_text(
+        json.dumps(notes, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
+
+
+@app.get("/api/voice-notes")
+def list_voice_notes(date: str | None = Query(default=None)) -> dict[str, Any]:
+    target_date = date or datetime.now(CN_TZ).date().isoformat()
+    return {"date": target_date, "notes": _load_voice_notes(target_date)}
+
+
+@app.post("/api/voice-notes")
+async def upload_voice_note(
+    audio: UploadFile = File(...),
+    duration_seconds: float = Form(default=0.0),
+    date: str | None = Form(default=None),
+) -> dict[str, Any]:
+    now = datetime.now(CN_TZ)
+    target_date = date or now.date().isoformat()
+    note_id = uuid.uuid4().hex[:10]
+
+    ext = Path(audio.filename or "memo.m4a").suffix or ".m4a"
+    audio_bytes = await audio.read()
+    if not audio_bytes:
+        raise HTTPException(status_code=400, detail="空白音频文件")
+
+    saved_audio_path = VOICE_DIR / f"{target_date}_{note_id}{ext}"
+    saved_audio_path.write_bytes(audio_bytes)
+
+    mime_map = {
+        ".m4a": "audio/mp4",
+        ".mp4": "audio/mp4",
+        ".mp3": "audio/mpeg",
+        ".wav": "audio/wav",
+        ".aac": "audio/aac",
+        ".caf": "audio/x-caf",
+    }
+    mime_type = audio.content_type or mime_map.get(ext.lower(), "audio/mp4")
+
+    try:
+        ai_res = analyze_voice_memo(audio_bytes, mime_type=mime_type)
+    except Exception as exc:
+        ai_res = {
+            "analyzed": False,
+            "title": "语音速记（AI 解析异常）",
+            "transcript": f"音频已保存，AI 解析出错：{exc}",
+            "action_items": [],
+        }
+
+    note_record = {
+        "id": note_id,
+        "date": target_date,
+        "created_time": now.strftime("%H:%M"),
+        "duration_seconds": round(duration_seconds, 1),
+        "analyzed": ai_res.get("analyzed", False),
+        "title": ai_res.get("title", "语音速记"),
+        "transcript": ai_res.get("transcript", ""),
+        "action_items": ai_res.get("action_items", []),
+        "audio_file": saved_audio_path.name,
+    }
+
+    notes = _load_voice_notes(target_date)
+    notes.insert(0, note_record)
+    _save_voice_notes(target_date, notes)
+    return note_record
+
+
+@app.post("/api/voice-notes/{note_id}/reanalyze")
+def reanalyze_voice_note(note_id: str, date: str | None = Query(default=None)) -> dict[str, Any]:
+    target_date = date or datetime.now(CN_TZ).date().isoformat()
+    notes = _load_voice_notes(target_date)
+    for note in notes:
+        if note.get("id") == note_id:
+            audio_path = VOICE_DIR / note.get("audio_file", "")
+            if not audio_path.exists():
+                raise HTTPException(status_code=404, detail="找不到原始音频文件")
+            ai_res = analyze_voice_memo(audio_path.read_bytes(), mime_type="audio/mp4")
+            note.update(
+                {
+                    "analyzed": ai_res.get("analyzed", False),
+                    "title": ai_res.get("title", note["title"]),
+                    "transcript": ai_res.get("transcript", note["transcript"]),
+                    "action_items": ai_res.get("action_items", []),
+                }
+            )
+            _save_voice_notes(target_date, notes)
+            return note
+    raise HTTPException(status_code=404, detail="找不到该条语音速记")
+
+
+@app.delete("/api/voice-notes/{note_id}")
+def delete_voice_note(note_id: str, date: str | None = Query(default=None)) -> dict[str, Any]:
+    target_date = date or datetime.now(CN_TZ).date().isoformat()
+    notes = _load_voice_notes(target_date)
+    remaining = []
+    for note in notes:
+        if note.get("id") == note_id:
+            audio_path = VOICE_DIR / note.get("audio_file", "")
+            if audio_path.exists():
+                audio_path.unlink(missing_ok=True)
+        else:
+            remaining.append(note)
+    _save_voice_notes(target_date, remaining)
+    return {"ok": True}
+
+
+if __name__ == "__main__":
+    import uvicorn
+
+    port = int(os.getenv("PORT", "8000"))
+    uvicorn.run("server:app", host="0.0.0.0", port=port, reload=False)

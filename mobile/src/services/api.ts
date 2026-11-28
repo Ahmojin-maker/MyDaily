@@ -1,0 +1,286 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Platform } from 'react-native';
+import type {
+  AppleEventItem,
+  AppleReminderItem,
+  DailyBriefData,
+  GarminDailyData,
+  VoiceNoteItem,
+} from '../types';
+
+const SERVER_URL_KEY = 'mydaily_server_url_v1';
+const API_TOKEN_KEY = 'mydaily_api_token_v1';
+const GARMIN_CACHE_PREFIX = 'mydaily_garmin_cache_';
+const BRIEF_CACHE_PREFIX = 'mydaily_brief_cache_';
+
+const ENV_TUNNEL_URL = (process.env.EXPO_PUBLIC_API_URL || '').trim().replace(/\/+$/, '');
+const ENV_API_TOKEN = (process.env.EXPO_PUBLIC_API_TOKEN || '').trim();
+
+export const DEFAULT_SERVER_URL =
+  ENV_TUNNEL_URL ||
+  (Platform.OS === 'web' ? 'http://127.0.0.1:8000' : 'http://172.17.108.5:8000');
+
+export async function getServerUrl(): Promise<string> {
+  try {
+    const saved = (await AsyncStorage.getItem(SERVER_URL_KEY))?.trim().replace(/\/+$/, '');
+    if (saved) {
+      // Never overwrite a permanent cloud URL (e.g. .onrender.com) with temporary dev tunnel URLs
+      const isTemporaryDevUrl =
+        saved.includes('.trycloudflare.com') ||
+        saved.startsWith('http://172.') ||
+        saved.startsWith('http://192.168.') ||
+        saved.startsWith('http://10.');
+      if (ENV_TUNNEL_URL && isTemporaryDevUrl) {
+        return ENV_TUNNEL_URL;
+      }
+      return saved;
+    }
+  } catch {}
+  return DEFAULT_SERVER_URL;
+}
+
+export async function setServerUrl(url: string): Promise<string> {
+  const cleaned = url.trim().replace(/\/+$/, '');
+  await AsyncStorage.setItem(SERVER_URL_KEY, cleaned);
+  return cleaned;
+}
+
+export async function getApiToken(): Promise<string> {
+  try {
+    const saved = await AsyncStorage.getItem(API_TOKEN_KEY);
+    if (saved !== null) {
+      return saved.trim();
+    }
+  } catch {}
+  return ENV_API_TOKEN;
+}
+
+export async function setApiToken(token: string): Promise<string> {
+  const cleaned = token.trim();
+  await AsyncStorage.setItem(API_TOKEN_KEY, cleaned);
+  return cleaned;
+}
+
+async function buildAuthHeaders(extra: Record<string, string> = {}, customToken?: string): Promise<Record<string, string>> {
+  const token = customToken !== undefined ? customToken.trim() : await getApiToken();
+  const headers: Record<string, string> = { ...extra };
+  if (token) {
+    headers['X-API-Token'] = token;
+  }
+  return headers;
+}
+
+async function fetchWithTimeout(url: string, options: RequestInit = {}, timeoutMs = 25000): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...options, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function pingBackend(customUrl?: string, customToken?: string): Promise<{
+  ok: boolean;
+  server_time?: string;
+  gemini_configured?: boolean;
+  auth_required?: boolean;
+  token_valid?: boolean;
+  error?: string;
+}> {
+  const baseUrl = (customUrl || (await getServerUrl())).replace(/\/+$/, '');
+  try {
+    const headers = await buildAuthHeaders({}, customToken);
+    const res = await fetchWithTimeout(`${baseUrl}/api/ping`, { headers }, 12000);
+    if (!res.ok) {
+      return { ok: false, error: `HTTP ${res.status}` };
+    }
+    return await res.json();
+  } catch (err: any) {
+    return { ok: false, error: err?.message || '无法连接到后端服务' };
+  }
+}
+
+export async function fetchGarminDaily(
+  dateStr: string,
+  refresh = false
+): Promise<{ data: GarminDailyData | null; offlineCached: boolean; error?: string }> {
+  const baseUrl = await getServerUrl();
+  const cacheKey = `${GARMIN_CACHE_PREFIX}${dateStr}`;
+
+  try {
+    const headers = await buildAuthHeaders();
+    const res = await fetchWithTimeout(
+      `${baseUrl}/api/garmin/daily?date=${encodeURIComponent(dateStr)}&refresh=${refresh}`,
+      { headers },
+      30000
+    );
+    if (res.status === 401) {
+      throw new Error('访问口令不匹配，请在右上角「设置」核对云端访问口令');
+    }
+    if (!res.ok) {
+      throw new Error(`HTTP ${res.status}`);
+    }
+    const json: GarminDailyData = await res.json();
+    await AsyncStorage.setItem(cacheKey, JSON.stringify(json));
+    return { data: json, offlineCached: false };
+  } catch (err: any) {
+    try {
+      const localRaw = await AsyncStorage.getItem(cacheKey);
+      if (localRaw) {
+        return {
+          data: JSON.parse(localRaw) as GarminDailyData,
+          offlineCached: true,
+          error: err?.message?.includes('口令')
+            ? err.message
+            : '离线模式：展示上次同步的佳明缓存',
+        };
+      }
+    } catch {}
+    return {
+      data: null,
+      offlineCached: false,
+      error: err?.message || '未连上后端服务',
+    };
+  }
+}
+
+export async function fetchDailyBrief(
+  dateStr: string,
+  health: GarminDailyData | null,
+  events: AppleEventItem[],
+  reminders: AppleReminderItem[],
+  force = false
+): Promise<DailyBriefData | null> {
+  const baseUrl = await getServerUrl();
+  const cacheKey = `${BRIEF_CACHE_PREFIX}${dateStr}`;
+
+  try {
+    const headers = await buildAuthHeaders({ 'Content-Type': 'application/json' });
+    const res = await fetchWithTimeout(
+      `${baseUrl}/api/ai/daily-brief`,
+      {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          date: dateStr,
+          health,
+          events: events.map((e) => ({
+            id: e.id,
+            title: e.title,
+            start: e.start,
+            end: e.end,
+            all_day: e.all_day,
+            location: e.location,
+            calendar_title: e.calendar_title,
+          })),
+          reminders: reminders.map((r) => ({
+            id: r.id,
+            title: r.title,
+            due_date: r.due_date,
+            completed: r.completed,
+            priority: r.priority,
+            notes: r.notes,
+            list_title: r.list_title,
+          })),
+          force,
+        }),
+      },
+      30000
+    );
+    if (!res.ok) {
+      throw new Error(`HTTP ${res.status}`);
+    }
+    const brief: DailyBriefData = await res.json();
+    await AsyncStorage.setItem(cacheKey, JSON.stringify(brief));
+    return brief;
+  } catch {
+    try {
+      const cached = await AsyncStorage.getItem(cacheKey);
+      if (cached) return JSON.parse(cached) as DailyBriefData;
+    } catch {}
+    return null;
+  }
+}
+
+export async function fetchVoiceNotes(dateStr: string): Promise<VoiceNoteItem[]> {
+  const baseUrl = await getServerUrl();
+  try {
+    const headers = await buildAuthHeaders();
+    const res = await fetchWithTimeout(
+      `${baseUrl}/api/voice-notes?date=${encodeURIComponent(dateStr)}`,
+      { headers },
+      12000
+    );
+    if (!res.ok) return [];
+    const data = await res.json();
+    return data.notes || [];
+  } catch {
+    return [];
+  }
+}
+
+export async function uploadVoiceNote(
+  fileUri: string,
+  fileName: string,
+  mimeType: string,
+  durationSeconds: number,
+  dateStr: string
+): Promise<VoiceNoteItem> {
+  const baseUrl = await getServerUrl();
+  const headers = await buildAuthHeaders();
+  const form = new FormData();
+
+  if (Platform.OS === 'web') {
+    const blobRes = await fetch(fileUri);
+    const blob = await blobRes.blob();
+    form.append('audio', blob, fileName);
+  } else {
+    form.append('audio', {
+      uri: fileUri,
+      name: fileName,
+      type: mimeType,
+    } as any);
+  }
+  form.append('duration_seconds', String(durationSeconds || 0));
+  form.append('date', dateStr);
+
+  const res = await fetchWithTimeout(
+    `${baseUrl}/api/voice-notes`,
+    {
+      method: 'POST',
+      headers,
+      body: form,
+    },
+    45000
+  );
+  if (!res.ok) {
+    const errTxt = await res.text();
+    throw new Error(errTxt || `上传失败 HTTP ${res.status}`);
+  }
+  return await res.json();
+}
+
+export async function reanalyzeVoiceNote(noteId: string, dateStr: string): Promise<VoiceNoteItem> {
+  const baseUrl = await getServerUrl();
+  const headers = await buildAuthHeaders();
+  const res = await fetchWithTimeout(
+    `${baseUrl}/api/voice-notes/${encodeURIComponent(noteId)}/reanalyze?date=${encodeURIComponent(dateStr)}`,
+    { method: 'POST', headers },
+    40000
+  );
+  if (!res.ok) {
+    throw new Error(`重新解析失败 HTTP ${res.status}`);
+  }
+  return await res.json();
+}
+
+export async function deleteVoiceNote(noteId: string, dateStr: string): Promise<void> {
+  const baseUrl = await getServerUrl();
+  const headers = await buildAuthHeaders();
+  await fetchWithTimeout(
+    `${baseUrl}/api/voice-notes/${encodeURIComponent(noteId)}?date=${encodeURIComponent(dateStr)}`,
+    { method: 'DELETE', headers },
+    10000
+  );
+}

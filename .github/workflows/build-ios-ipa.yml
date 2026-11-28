@@ -1,0 +1,71 @@
+name: Build Unsigned iOS IPA (For Free Sideloading)
+
+on:
+  workflow_dispatch:
+    inputs:
+      api_url:
+        description: "你的云端后端网址 (如 https://mydaily-backend-xxxx.onrender.com)"
+        required: true
+      api_token:
+        description: "你的 API_SECRET_TOKEN 云端访问口令 (选填，也可进 App 后在设置里填)"
+        required: false
+        default: ""
+
+jobs:
+  build-ios:
+    runs-on: macos-15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: mobile/package-lock.json
+
+      - name: Install dependencies
+        working-directory: mobile
+        run: npm ci
+
+      - name: Expo Prebuild iOS Native Project
+        working-directory: mobile
+        env:
+          EXPO_NO_TELEMETRY: "1"
+          EXPO_PUBLIC_API_URL: ${{ inputs.api_url }}
+          EXPO_PUBLIC_API_TOKEN: ${{ inputs.api_token }}
+        run: npx expo prebuild --platform ios --clean
+
+      - name: Build Unsigned Release .app via Xcode
+        working-directory: mobile/ios
+        env:
+          EXPO_PUBLIC_API_URL: ${{ inputs.api_url }}
+          EXPO_PUBLIC_API_TOKEN: ${{ inputs.api_token }}
+        run: |
+          WORKSPACE=$(ls -d *.xcworkspace | head -n 1)
+          SCHEME="${WORKSPACE%.xcworkspace}"
+          xcodebuild -workspace "$WORKSPACE" \
+            -scheme "$SCHEME" \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM=""
+
+      - name: Package Payload into MyDaily-unsigned.ipa
+        working-directory: mobile/ios
+        run: |
+          mkdir -p Payload
+          APP_PATH=$(find build/Build/Products/Release-iphoneos -name "*.app" | head -n 1)
+          cp -R "$APP_PATH" Payload/
+          zip -qr MyDaily-unsigned.ipa Payload
+
+      - name: Upload IPA Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: MyDaily-unsigned-ipa
+          path: mobile/ios/MyDaily-unsigned.ipa
+          retention-days: 30

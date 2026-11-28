@@ -1,0 +1,13 @@
+# Ignore frontend & local caches when building backend Docker image
+mobile/
+.git/
+.github/
+backend/.venv/
+backend/.env
+backend/render_secrets.env
+backend/.garmin_tokens/
+backend/data/
+backend/sample_today_garmin.json
+__pycache__/
+*.bat
+*.ps1

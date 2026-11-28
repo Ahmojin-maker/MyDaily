@@ -1,0 +1,39 @@
+{
+  "expo": {
+    "name": "MyDaily",
+    "slug": "mydaily",
+    "version": "1.5.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.ahmojin.mydaily",
+      "infoPlist": {
+        "NSCalendarsUsageDescription": "MyDaily 需要读取您的苹果日历，以便在今日看板展示日程安排。",
+        "NSCalendarsFullAccessUsageDescription": "MyDaily 需要访问您的苹果日历，以便在今日看板展示和管理日程安排。",
+        "NSRemindersUsageDescription": "MyDaily 需要读取您的苹果提醒事项，以便展示今日待办并支持勾选完成。",
+        "NSRemindersFullAccessUsageDescription": "MyDaily 需要访问您的苹果提醒事项，以便展示今日待办、勾选完成及写入语音速记待办。",
+        "NSMicrophoneUsageDescription": "MyDaily 需要使用麦克风进行语音速记，并交由 AI 总结待办。"
+      }
+    },
+    "plugins": [
+      [
+        "expo-calendar",
+        {
+          "calendarPermission": "MyDaily 需要访问您的苹果日历，以便展示今日日程安排。",
+          "remindersPermission": "MyDaily 需要访问您的苹果提醒事项，以便展示和勾选今日待办。"
+        }
+      ],
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "MyDaily 需要使用麦克风进行语音速记。"
+        }
+      ]
+    ],
+    "web": {
+      "favicon": "./assets/favicon.png"
+    }
+  }
+}
