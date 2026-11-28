@@ -1,4 +1,4 @@
-export const APP_VERSION = '1.5.1';
+export const APP_VERSION = '1.6.0';
 
 export interface ChangelogEntry {
   version: string;
@@ -8,6 +8,16 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG_HISTORY: ChangelogEntry[] = [
+  {
+    version: '1.6.0',
+    date: '2026-11-28',
+    title: '佳明运动同步、减脂记体重与 AI 额度上限锁',
+    changes: [
+      '同步佳明跑步/骑行/力量训练记录，自动混排进「今天的时段」与佳明运动卡片',
+      '新增减脂热量总消耗 (TDEE) 看板与记体重直写佳明（可联动苹果健康→训记）',
+      '新增 Google AI Studio 每日免费额度硬上限熔断锁（默认15次/天，超限自动停用）',
+    ],
+  },
   {
     version: '1.5.1',
     date: '2026-11-28',

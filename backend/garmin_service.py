@@ -84,6 +84,100 @@ def _safe_call(label: str, fn, *args, **kwargs) -> tuple[Any, str | None]:
         return None, f"{label}: {exc}"
 
 
+def _parse_workout(act: dict[str, Any]) -> dict[str, Any]:
+    act_type_obj = act.get("activityType") or {}
+    type_key = (act_type_obj.get("typeKey") or "other").lower()
+
+    category_map = {
+        "running": "跑步",
+        "treadmill_running": "跑步机",
+        "trail_running": "越野跑",
+        "track_running": "场地跑",
+        "strength_training": "力量训练",
+        "indoor_cardio": "室内有氧",
+        "cardio": "有氧健身",
+        "hiit": "HIIT",
+        "road_biking": "公路骑行",
+        "cycling": "骑行",
+        "indoor_cycling": "动感单车",
+        "mountain_biking": "山地骑行",
+        "walking": "徒步/步行",
+        "hiking": "徒步登山",
+        "lap_swimming": "泳池游泳",
+        "open_water_swimming": "公开水域游泳",
+        "yoga": "瑜伽",
+        "elliptical": "椭圆机",
+        "stair_climbing": "爬楼机",
+    }
+    category_cn = category_map.get(type_key, "运动训练")
+
+    start_local = str(act.get("startTimeLocal") or "")
+    date_part = start_local[:10] if len(start_local) >= 10 else ""
+    time_part = start_local[11:16] if len(start_local) >= 16 else "运动"
+
+    dur_sec = float(act.get("duration") or 0)
+    dur_min = max(1, int(round(dur_sec / 60))) if dur_sec > 0 else 0
+    dist_m = float(act.get("distance") or 0)
+    dist_km = round(dist_m / 1000.0, 2) if dist_m >= 50 else None
+
+    pace_text = None
+    if dist_km and dist_km > 0 and dur_sec > 0 and ("run" in type_key or "walk" in type_key or "hik" in type_key):
+        sec_per_km = int(round(dur_sec / dist_km))
+        p_min, p_sec = divmod(sec_per_km, 60)
+        if p_min < 30:
+            pace_text = f"{p_min}'{p_sec:02d}\"/km"
+
+    kcal = int(round(float(act.get("calories") or 0))) if act.get("calories") else None
+    avg_hr = int(round(float(act.get("averageHR")))) if act.get("averageHR") else None
+    max_hr = int(round(float(act.get("maxHR")))) if act.get("maxHR") else None
+    total_sets = act.get("totalSets")
+    total_reps = act.get("totalReps")
+    aero = round(float(act.get("aerobicTrainingEffect")), 1) if act.get("aerobicTrainingEffect") else None
+    load = int(round(float(act.get("activityTrainingLoad")))) if act.get("activityTrainingLoad") else None
+    vo2 = round(float(act.get("vO2MaxValue")), 1) if act.get("vO2MaxValue") else None
+
+    parts: list[str] = []
+    if dist_km:
+        parts.append(f"{dist_km} km")
+    if pace_text:
+        parts.append(f"配速 {pace_text}")
+    if total_sets:
+        parts.append(f"{total_sets} 组" + (f" / {total_reps} 次" if total_reps else ""))
+    if avg_hr:
+        parts.append(f"均心 {avg_hr} bpm")
+    if kcal:
+        parts.append(f"{kcal} 千卡")
+    if aero and aero >= 1.5:
+        parts.append(f"有氧 {aero}")
+
+    return {
+        "id": str(act.get("activityId") or ""),
+        "name": act.get("activityName") or category_cn,
+        "type_key": type_key,
+        "category_cn": category_cn,
+        "date": date_part,
+        "start_time": time_part,
+        "duration_minutes": dur_min,
+        "duration_text": _format_duration_cn(dur_sec) or f"{dur_min}分",
+        "distance_km": dist_km,
+        "pace_text": pace_text,
+        "calories": kcal,
+        "avg_hr": avg_hr,
+        "max_hr": max_hr,
+        "total_sets": total_sets,
+        "total_reps": total_reps,
+        "aerobic_effect": aero,
+        "training_load": load,
+        "vo2max": vo2,
+        "summary_line": " · ".join(parts) if parts else (_format_duration_cn(dur_sec) or "已完成训练"),
+    }
+
+
+def log_weight_to_garmin(client: Garmin, weight_kg: float) -> dict[str, Any]:
+    res = client.add_weigh_in(weight=round(float(weight_kg), 2), unitKey="kg")
+    return {"ok": True, "weight_kg": round(float(weight_kg), 2), "garmin_response": res}
+
+
 def fetch_daily_health(client: Garmin, target_date: str | None = None) -> dict[str, Any]:
     """Fetch and normalize Garmin health metrics for the MyDaily Today Dashboard."""
     if not target_date:
@@ -126,6 +220,25 @@ def fetch_daily_health(client: Garmin, target_date: str | None = None) -> dict[s
 
     readiness_raw, _ = _safe_call("morning_readiness", client.get_morning_training_readiness, target_date)
     readiness_raw = readiness_raw if isinstance(readiness_raw, dict) else {}
+
+    # Fetch recent workouts + target date workouts
+    recent_acts_raw, _ = _safe_call("recent_activities", client.get_activities, 0, 10)
+    recent_acts_raw = recent_acts_raw if isinstance(recent_acts_raw, list) else []
+    parsed_recent = [_parse_workout(a) for a in recent_acts_raw if isinstance(a, dict)]
+    today_workouts = [w for w in parsed_recent if w.get("date") == target_date]
+    if not today_workouts:
+        day_acts_raw, _ = _safe_call("day_activities", client.get_activities_by_date, target_date, target_date)
+        if isinstance(day_acts_raw, list) and day_acts_raw:
+            today_workouts = [_parse_workout(a) for a in day_acts_raw if isinstance(a, dict)]
+
+    # Fetch weight (last 60 days) + fitness age + VO2Max
+    start_60d = (date.fromisoformat(target_date) - timedelta(days=60)).isoformat()
+    weigh_raw, _ = _safe_call("weigh_ins", client.get_weigh_ins, start_60d, target_date)
+    weigh_raw = weigh_raw if isinstance(weigh_raw, dict) else {}
+    fit_age_raw, _ = _safe_call("fitness_age", client.get_fitnessage_data, target_date)
+    fit_age_raw = fit_age_raw if isinstance(fit_age_raw, dict) else {}
+    train_status_raw, _ = _safe_call("training_status", client.get_training_status, target_date)
+    train_status_raw = train_status_raw if isinstance(train_status_raw, dict) else {}
 
     # --- 1. Parse Sleep ---
     sleep_dto = sleep_raw.get("dailySleepDTO") or {}
@@ -324,6 +437,47 @@ def fetch_daily_health(client: Garmin, target_date: str | None = None) -> dict[s
         "metrics": parsed_metrics,
     }
 
+    # --- 6. Parse Body Composition, TDEE Calories & VO2Max (For Fat Loss & Training) ---
+    weight_summaries = weigh_raw.get("dailyWeightSummaries") or []
+    latest_weight_kg = None
+    latest_weight_date = None
+    latest_bmi = None
+    if weight_summaries:
+        # Sort descending by summaryDate to grab most recent weigh-in
+        sorted_ws = sorted(weight_summaries, key=lambda x: x.get("summaryDate") or "", reverse=True)
+        lw = (sorted_ws[0].get("latestWeight") or {})
+        if lw.get("weight"):
+            latest_weight_kg = round(float(lw["weight"]) / 1000.0, 2)
+            latest_weight_date = lw.get("calendarDate") or sorted_ws[0].get("summaryDate")
+        if lw.get("bmi"):
+            latest_bmi = round(float(lw["bmi"]), 1)
+
+    bmi_comp = ((fit_age_raw.get("components") or {}).get("bmi") or {})
+    if latest_bmi is None and bmi_comp.get("value"):
+        latest_bmi = round(float(bmi_comp["value"]), 1)
+
+    vo2_generic = ((train_status_raw.get("mostRecentVO2Max") or {}).get("generic") or {})
+    vo2_val = vo2_generic.get("vo2MaxPreciseValue") or vo2_generic.get("vo2MaxValue")
+
+    bmr_kcal = int(round(float(stats["bmrKilocalories"]))) if stats.get("bmrKilocalories") else None
+    active_kcal = int(round(float(stats["activeKilocalories"]))) if stats.get("activeKilocalories") else 0
+    total_kcal = int(round(float(stats["totalKilocalories"]))) if stats.get("totalKilocalories") else None
+
+    body_summary = {
+        "weight_kg": latest_weight_kg,
+        "weight_date": latest_weight_date,
+        "bmi": latest_bmi,
+        "target_bmi": round(float(bmi_comp["targetValue"]), 1) if bmi_comp.get("targetValue") else None,
+        "fitness_age": int(round(float(fit_age_raw["fitnessAge"]))) if fit_age_raw.get("fitnessAge") else None,
+        "chronological_age": fit_age_raw.get("chronologicalAge"),
+        "vo2max": round(float(vo2_val), 1) if vo2_val else None,
+        "bmr_kcal": bmr_kcal,
+        "active_kcal": active_kcal,
+        "total_kcal": total_kcal,
+        "fat_loss_intake_target_kcal": max(1200, total_kcal - 500) if total_kcal else None,
+        "sedentary_hours": round(float(stats["sedentarySeconds"]) / 3600.0, 1) if stats.get("sedentarySeconds") else None,
+    }
+
     return {
         "date": target_date,
         "fetched_at": datetime.now(CN_TZ).strftime("%Y-%m-%d %H:%M:%S"),
@@ -334,6 +488,9 @@ def fetch_daily_health(client: Garmin, target_date: str | None = None) -> dict[s
         "heart": heart_summary,
         "activity": activity_summary,
         "overnight_status": overnight_status,
+        "body": body_summary,
+        "today_workouts": today_workouts,
+        "recent_workouts": parsed_recent[:8],
         "warnings": warnings,
         "_raw_preview_keys": {
             "stats_keys": list(stats.keys())[:30],

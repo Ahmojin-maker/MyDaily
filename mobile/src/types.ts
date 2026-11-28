@@ -69,6 +69,43 @@ export interface GarminOvernightStatus {
   metrics: GarminOvernightMetric[];
 }
 
+export interface GarminWorkoutItem {
+  id: string;
+  name: string;
+  type_key: string;
+  category_cn: string;
+  date: string;
+  start_time: string;
+  duration_minutes: number;
+  duration_text: string;
+  distance_km: number | null;
+  pace_text: string | null;
+  calories: number | null;
+  avg_hr: number | null;
+  max_hr: number | null;
+  total_sets: number | null;
+  total_reps: number | null;
+  aerobic_effect: number | null;
+  training_load: number | null;
+  vo2max: number | null;
+  summary_line: string;
+}
+
+export interface GarminBodySummary {
+  weight_kg: number | null;
+  weight_date: string | null;
+  bmi: number | null;
+  target_bmi: number | null;
+  fitness_age: number | null;
+  chronological_age: number | null;
+  vo2max: number | null;
+  bmr_kcal: number | null;
+  active_kcal: number | null;
+  total_kcal: number | null;
+  fat_loss_intake_target_kcal: number | null;
+  sedentary_hours: number | null;
+}
+
 export interface GarminDailyData {
   date: string;
   fetched_at: string;
@@ -80,6 +117,9 @@ export interface GarminDailyData {
   heart: GarminHeart;
   activity: GarminActivity;
   overnight_status?: GarminOvernightStatus;
+  body?: GarminBodySummary;
+  today_workouts?: GarminWorkoutItem[];
+  recent_workouts?: GarminWorkoutItem[];
 }
 
 export interface AppleEventItem {
@@ -125,6 +165,14 @@ export interface VoiceNoteItem {
   audio_file: string;
 }
 
+export interface AiQuotaInfo {
+  date: string;
+  used: number;
+  limit: number;
+  remaining: number;
+  exhausted: boolean;
+}
+
 export interface DailyBriefData {
   source: 'gemini' | 'rule_engine';
   headline: string;
@@ -132,4 +180,5 @@ export interface DailyBriefData {
   highlight_overview: string;
   generated_at: string;
   ai_error?: string;
+  quota?: AiQuotaInfo;
 }

@@ -280,9 +280,21 @@ function DashboardScreen() {
       dotColor: string;
       title: string;
       subtitle?: string;
-      kind: 'event' | 'voice' | 'reminder';
+      kind: 'event' | 'voice' | 'reminder' | 'workout';
       reminderRef?: AppleReminderItem;
     }> = [];
+
+    for (const w of health?.today_workouts || []) {
+      blocks.push({
+        id: `wk-${w.id}`,
+        sortKey: w.start_time || '12:00',
+        badgeText: `${w.start_time} 起 · ${w.duration_text} · 佳明${w.category_cn}`,
+        dotColor: '#10B981',
+        title: `🏃 ${w.name}`,
+        subtitle: w.summary_line,
+        kind: 'workout',
+      });
+    }
 
     for (const ev of events) {
       blocks.push({
@@ -328,7 +340,7 @@ function DashboardScreen() {
     }
 
     return blocks.sort((a, b) => a.sortKey.localeCompare(b.sortKey));
-  }, [events, voiceNotes, reminders]);
+  }, [events, voiceNotes, reminders, health]);
 
   const incompleteCount = reminders.filter((r) => !r.completed).length;
 
@@ -461,9 +473,15 @@ function DashboardScreen() {
                 <Text style={styles.capsuleFooterTxt} numberOfLines={1}>
                   {syncHint || '下拉刷新同步最新佳明手表、日历与提醒事项'}
                 </Text>
-                {brief?.source === 'gemini' && (
-                  <Text style={styles.geminiBadge}>Gemini AI</Text>
-                )}
+                {brief?.quota?.exhausted ? (
+                  <Text style={[styles.geminiBadge, { color: '#D97706' }]}>
+                    免费额度已停用 ({brief.quota.used}/{brief.quota.limit})
+                  </Text>
+                ) : brief?.source === 'gemini' ? (
+                  <Text style={styles.geminiBadge}>
+                    Gemini AI{brief.quota ? ` ${brief.quota.used}/${brief.quota.limit}` : ''}
+                  </Text>
+                ) : null}
               </View>
             </Animated.View>
 
@@ -583,6 +601,7 @@ function DashboardScreen() {
                         scaleDown={0.98}
                         onPress={() => {
                           if (b.kind === 'voice') setActiveTab('voice');
+                          if (b.kind === 'workout') setActiveTab('health');
                           if (b.kind === 'reminder' && b.reminderRef) {
                             handleToggleReminder(b.reminderRef);
                           }
@@ -698,7 +717,7 @@ function DashboardScreen() {
 
         {activeTab === 'health' && (
           <Animated.View key={`health-${dateStr}`} entering={ENTER_SPRING(0)} layout={LAYOUT_SPRING}>
-            <HealthDetailView health={health} />
+            <HealthDetailView health={health} onRefreshHealth={() => loadAll(true)} />
           </Animated.View>
         )}
       </ScrollView>

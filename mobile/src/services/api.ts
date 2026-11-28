@@ -284,3 +284,21 @@ export async function deleteVoiceNote(noteId: string, dateStr: string): Promise<
     10000
   );
 }
+
+export async function logWeightToGarmin(weightKg: number): Promise<void> {
+  const baseUrl = await getServerUrl();
+  const headers = await buildAuthHeaders({ 'Content-Type': 'application/json' });
+  const res = await fetchWithTimeout(
+    `${baseUrl}/api/garmin/weight`,
+    {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ weight_kg: weightKg }),
+    },
+    20000
+  );
+  if (!res.ok) {
+    const txt = await res.text();
+    throw new Error(txt || `记录体重失败 HTTP ${res.status}`);
+  }
+}

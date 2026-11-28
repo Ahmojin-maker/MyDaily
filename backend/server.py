@@ -15,8 +15,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from ai_service import analyze_voice_memo, generate_daily_brief, get_gemini_key
-from garmin_service import BASE_DIR, ENV_PATH, create_garmin_client, fetch_daily_health
+from ai_service import analyze_voice_memo, generate_daily_brief, get_gemini_key, get_quota_status
+from garmin_service import BASE_DIR, ENV_PATH, create_garmin_client, fetch_daily_health, log_weight_to_garmin
 
 CN_TZ = timezone(timedelta(hours=8))
 DATA_DIR = BASE_DIR / "data"
@@ -27,7 +27,7 @@ VOICE_DIR = DATA_DIR / "voice_notes"
 for d in (GARMIN_CACHE_DIR, BRIEF_CACHE_DIR, VOICE_DIR):
     d.mkdir(parents=True, exist_ok=True)
 
-app = FastAPI(title="MyDaily Personal Backend", version="1.5.1")
+app = FastAPI(title="MyDaily Personal Backend", version="1.6.0")
 
 app.add_middleware(
     CORSMiddleware,
@@ -101,6 +101,10 @@ class DailyBriefRequest(BaseModel):
     force: bool = False
 
 
+class WeightLogRequest(BaseModel):
+    weight_kg: float
+
+
 @app.get("/api/ping")
 def ping(request: Request) -> dict[str, Any]:
     expected = _get_api_secret()
@@ -109,12 +113,30 @@ def ping(request: Request) -> dict[str, Any]:
     return {
         "ok": True,
         "service": "MyDaily Backend",
-        "version": "1.5.1",
+        "version": "1.6.0",
         "auth_required": bool(expected),
         "token_valid": token_ok,
         "server_time": datetime.now(CN_TZ).strftime("%Y-%m-%d %H:%M:%S"),
         "gemini_configured": bool(get_gemini_key()),
+        "ai_quota": get_quota_status(),
     }
+
+
+@app.post("/api/garmin/weight")
+def record_garmin_weight(req: WeightLogRequest) -> dict[str, Any]:
+    if req.weight_kg <= 20 or req.weight_kg >= 300:
+        raise HTTPException(status_code=400, detail="请输入合理的体重数值 (kg)")
+    try:
+        client = _get_client(force_reconnect=False)
+        res = log_weight_to_garmin(client, req.weight_kg)
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"写入佳明体重失败: {exc}") from exc
+
+    # Clear today's Garmin cache so next refresh reflects updated weight immediately
+    today_str = datetime.now(CN_TZ).date().isoformat()
+    cache_file = GARMIN_CACHE_DIR / f"{today_str}.json"
+    cache_file.unlink(missing_ok=True)
+    return res
 
 
 @app.get("/api/garmin/daily")
