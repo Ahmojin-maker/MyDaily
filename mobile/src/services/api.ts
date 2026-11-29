@@ -324,6 +324,13 @@ export async function logHydrationToGarmin(amountMl: number, dateStr?: string): 
   }
 }
 
+export async function fetchRunRoute(id: string) {
+  const base = await getServerUrl();
+  const res = await fetchWithTimeout(`${base}/api/garmin/run-route/${encodeURIComponent(id)}`, { headers: await buildAuthHeaders() });
+  if (!res.ok) throw new Error('轨迹加载失败');
+  return await res.json() as { latitude: number; longitude: number }[];
+}
+
 export async function fetchWorkoutDetail(activityId: string): Promise<GarminWorkoutDetail> {
   const baseUrl = await getServerUrl();
   const headers = await buildAuthHeaders();

@@ -2,7 +2,7 @@
   "expo": {
     "name": "MyDaily",
     "slug": "mydaily",
-    "version": "1.10.0",
+    "version": "1.11.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -33,6 +33,7 @@
           "microphonePermission": "MyDaily 需要使用麦克风进行语音速记。"
         }
       ],
+      ["expo-image-picker", {"photosPermission": "选择照片作为你的跑步头像。", "cameraPermission": false}],
       "expo-sharing",
       "expo-system-ui"
     ],

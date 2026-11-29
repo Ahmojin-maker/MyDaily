@@ -87,7 +87,8 @@ function formatDateOffset(offsetDays: number): string {
 function DashboardScreen() {
   const [dayOffset, setDayOffset] = useState<0 | -1>(0);
   const [activeTab, setActiveTab] = useState<NavTabKey>('today');
-  const [todoSubMode, setTodoSubMode] = useState<'all' | 'reminders' | 'voice'>('all');
+  const [collapsedLists, setCollapsedLists] = useState<Record<string, boolean>>({});
+  const [todoSubMode, setTodoSubMode] = useState<'reminders' | 'voice'>('reminders');
 
   const [health, setHealth] = useState<GarminDailyData | null>(null);
   const [runningHub, setRunningHub] = useState<GarminRunningHubData | null>(null);
@@ -388,6 +389,13 @@ function DashboardScreen() {
     return blocks.sort((a, b) => a.sortKey.localeCompare(b.sortKey));
   }, [events, voiceNotes, reminders, health]);
 
+  const reminderLists = new Map<string, typeof reminders>();
+  for (const reminder of reminders) {
+    const key = reminder.list_id || reminder.list_title || '提醒事项';
+    const list = reminderLists.get(key) || [];
+    list.push(reminder);
+    reminderLists.set(key, list);
+  }
   const incompleteCount = reminders.filter((r) => !r.completed).length;
 
   const renderTopRightIcon = (
@@ -721,9 +729,8 @@ function DashboardScreen() {
             <View style={styles.todoSegmentBar}>
               {(
                 [
-                  { key: 'all', label: '全部融合' },
                   { key: 'reminders', label: `提醒待办 (${incompleteCount})` },
-                  { key: 'voice', label: `语音速记 (${voiceNotes.length})` },
+                  { key: 'voice', label: `语音备忘录 (${voiceNotes.length})` },
                 ] as const
               ).map((seg) => {
                 const active = todoSubMode === seg.key;
@@ -754,7 +761,7 @@ function DashboardScreen() {
             </View>
 
             {/* Reminders Section */}
-            {(todoSubMode === 'all' || todoSubMode === 'reminders') && (
+            {(todoSubMode === 'reminders') && (
               <View style={{ gap: 10 }}>
                 {reminders.length === 0 ? (
                   <View style={styles.emptyTimelineCard}>
@@ -763,7 +770,14 @@ function DashboardScreen() {
                     </Text>
                   </View>
                 ) : (
-                  reminders.map((rem) => (
+                  Array.from(reminderLists, ([key, items]) => (
+                    <View key={key} style={{ gap: 8 }}>
+                      <SpringPressable accessibilityRole="button" accessibilityState={{expanded: !collapsedLists[key]}} onPress={() => setCollapsedLists(prev => ({ ...prev, [key]: !prev[key] }))} style={{flexDirection:'row', alignItems:'center', gap:8, paddingVertical:6}}>
+                        <Ionicons name="folder-outline" size={19} color="#0284C7" />
+                        <Text style={[styles.todoCardTitle, {flex:1}]}>{items[0].list_title || '提醒事项'} · {items.length}</Text>
+                        <Ionicons name={collapsedLists[key] ? 'chevron-forward' : 'chevron-down'} size={16} color="#71717A" />
+                      </SpringPressable>
+                      {!collapsedLists[key] && items.map((rem) => (
                     <Animated.View key={rem.id} layout={LAYOUT_SPRING}>
                       <SpringPressable
                         style={styles.todoCard}
@@ -796,13 +810,15 @@ function DashboardScreen() {
                         </View>
                       </SpringPressable>
                     </Animated.View>
+                      ))}
+                    </View>
                   ))
                 )}
               </View>
             )}
 
             {/* Voice Memo Section (Merged into Todos Page) */}
-            {(todoSubMode === 'all' || todoSubMode === 'voice') && (
+            {(todoSubMode === 'voice') && (
               <VoiceMemoSection
                 dateStr={dateStr}
                 notes={voiceNotes}

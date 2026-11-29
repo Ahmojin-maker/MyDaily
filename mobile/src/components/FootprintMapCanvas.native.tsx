@@ -1,7 +1,8 @@
-import React, { useEffect, useMemo, useRef } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import MapView, { Marker, type Region } from 'react-native-maps';
+import MapView, { Marker, Polyline, type Region } from 'react-native-maps';
 import { Ionicons } from '@expo/vector-icons';
+import { fetchRunRoute } from '../services/api';
 import type { FootprintMapCanvasProps } from './FootprintMapCanvas';
 
 export const FootprintMapCanvas: React.FC<FootprintMapCanvasProps> = ({
@@ -10,6 +11,32 @@ export const FootprintMapCanvas: React.FC<FootprintMapCanvasProps> = ({
   onSelectCity,
 }) => {
   const mapRef = useRef<MapView | null>(null);
+
+  const city = cities.find(c => c.city === selectedCity);
+  const [routes, setRoutes] = useState<Record<string, Awaited<ReturnType<typeof fetchRunRoute>>>>({});
+  const [failed, setFailed] = useState(0);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    let stopped = false;
+    const ids = city?.run_ids || [];
+    async function load() {
+      setRoutes({});
+      setFailed(0);
+      for (let i = 0; i < ids.length && !stopped; i += 4) {
+        const batch = ids.slice(i, i + 4);
+        const results = await Promise.allSettled(batch.map(fetchRunRoute));
+        if (stopped) return;
+        const added: Record<string, Awaited<ReturnType<typeof fetchRunRoute>>> = {};
+        results.forEach((r, j) => {
+          if (r.status === 'fulfilled') added[batch[j]] = r.value;
+          else setFailed(n => n + 1);
+        });
+        setRoutes(prev => ({ ...prev, ...added }));
+      }
+    }
+    void load();
+    return () => { stopped = true; };
+  }, [city, attempt]);
 
   const overviewRegion: Region = useMemo(() => {
     if (!cities || cities.length === 0) {
@@ -65,6 +92,9 @@ export const FootprintMapCanvas: React.FC<FootprintMapCanvasProps> = ({
         pitchEnabled={false}
         rotateEnabled={false}
       >
+        {Object.entries(routes).map(([id, coordinates]) => coordinates.length > 1 && (
+          <Polyline key={id} coordinates={coordinates} strokeColor="#20C997" strokeWidth={3} />
+        ))}
         {cities.map((c) => {
           const active = selectedCity === c.city;
           return (
@@ -97,6 +127,9 @@ export const FootprintMapCanvas: React.FC<FootprintMapCanvasProps> = ({
         })}
       </MapView>
 
+      <Pressable disabled={!failed} onPress={() => setAttempt(n => n + 1)} style={{position:'absolute', left:12, bottom:14, backgroundColor:'#17232D', padding:8, borderRadius:8}}>
+        <Text style={styles.routeBubbleTxt}>{city ? `已读取 ${Object.keys(routes).length}/${city.run_ids?.length ?? 0} 条 · ${city.city}` : '点选城市查看叠加轨迹'}{failed ? ' · 点击重试' : ''}</Text>
+      </Pressable>
       {/* Reset full-country overview button (matching Sigma bottom-right map button) */}
       <Pressable style={styles.locateBtn} onPress={handleResetOverview}>
         <Ionicons name="locate-outline" size={20} color="#E2E8F0" />

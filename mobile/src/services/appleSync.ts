@@ -1,5 +1,5 @@
 import { Platform } from 'react-native';
-import * as Calendar from 'expo-calendar';
+import * as Calendar from 'expo-calendar/legacy';
 import type { AppleEventItem, AppleReminderItem } from '../types';
 
 function toClock(d: string | Date | undefined | null): string {
@@ -92,13 +92,14 @@ export async function syncAppleCalendarAndReminders(dateStr: string): Promise<Ap
 
   // 1. Apple Calendar Events (EventKit)
   try {
-    const calPerm = await Calendar.requestCalendarPermissions();
+    const calPerm = await Calendar.requestCalendarPermissionsAsync();
     calendarGranted = calPerm.granted;
     if (calendarGranted) {
-      const eventCalendars = await Calendar.getCalendars(Calendar.EntityTypes.EVENT);
+      const eventCalendars = await Calendar.getCalendarsAsync(Calendar.EntityTypes.EVENT);
       if (eventCalendars.length > 0) {
         const calMap = new Map(eventCalendars.map((c) => [c.id, c]));
-        const rawEvents = await Calendar.listEvents(eventCalendars, start, end);
+        const calendarIds = eventCalendars.map((c) => c.id);
+        const rawEvents = await Calendar.getEventsAsync(calendarIds, start, end);
         for (const ev of rawEvents) {
           const sDate = new Date(ev.startDate);
           const eDate = new Date(ev.endDate);
@@ -130,26 +131,22 @@ export async function syncAppleCalendarAndReminders(dateStr: string): Promise<Ap
 
   // 2. Apple Reminders (EventKit)
   try {
-    const remPerm = await Calendar.requestRemindersPermissions();
+    const remPerm = await Calendar.requestRemindersPermissionsAsync();
     remindersGranted = remPerm.granted;
     if (remindersGranted) {
-      const reminderCalendars = await Calendar.getCalendars(Calendar.EntityTypes.REMINDER);
+      const reminderCalendars = await Calendar.getCalendarsAsync(Calendar.EntityTypes.REMINDER);
       for (const rCal of reminderCalendars) {
         if (rCal.title === 'MyDaily 订阅管家') {
           continue;
         }
-        // Fetch incomplete reminders + completed ones overlapping today
-        const incomplete = await rCal.listReminders(null, null, Calendar.ReminderStatus.INCOMPLETE);
-        const completedToday = await rCal.listReminders(start, end, Calendar.ReminderStatus.COMPLETED);
-        const combined = [...incomplete, ...completedToday];
+        const calReminders = await Calendar.getRemindersAsync([rCal.id], null, null, null);
         const seenIds = new Set<string>();
 
-        for (const rem of combined) {
+        for (const rem of calReminders) {
           const rid = rem.id || `${rCal.id}-${rem.title}`;
           if (seenIds.has(rid)) continue;
           seenIds.add(rid);
 
-          // Include if: incomplete with no due date, OR due date <= end of selected day, OR completed on selected day
           let include = true;
           let dueClock: string | null = null;
           let dueIso: string | null = null;
@@ -158,14 +155,29 @@ export async function syncAppleCalendarAndReminders(dateStr: string): Promise<Ap
             const dDate = new Date(rem.dueDate);
             if (!Number.isNaN(dDate.getTime())) {
               dueIso = dDate.toISOString();
-              // If reminder is scheduled specifically for a future date beyond selected day, hide from today's list
-              if (dDate.getTime() > end.getTime()) {
-                include = false;
-              }
               const clock = toClock(dDate);
               if (clock !== '00:00') {
                 dueClock = clock;
               }
+            }
+          }
+
+          if (rem.completed) {
+            // Only display completed reminders that were completed (or due) on the selected day
+            const refRaw = rem.completionDate || rem.dueDate;
+            if (!refRaw) {
+              include = false;
+            } else {
+              const refTime = new Date(refRaw).getTime();
+              if (Number.isNaN(refTime) || refTime < start.getTime() || refTime > end.getTime()) {
+                include = false;
+              }
+            }
+          } else if (rem.dueDate) {
+            // Incomplete reminder scheduled specifically for a future date beyond selected day -> hide today
+            const dueTime = new Date(rem.dueDate).getTime();
+            if (!Number.isNaN(dueTime) && dueTime > end.getTime()) {
+              include = false;
             }
           }
 
@@ -179,6 +191,7 @@ export async function syncAppleCalendarAndReminders(dateStr: string): Promise<Ap
               completed: Boolean(rem.completed),
               priority: 0,
               notes: rem.notes || null,
+              list_id: rCal.id,
               list_title: rCal.title || '提醒事项',
             });
           }
@@ -208,8 +221,11 @@ export async function toggleAppleReminder(reminderId: string, nextCompleted: boo
   if (Platform.OS !== 'ios' || reminderId.startsWith('demo-')) {
     return true;
   }
-  const rem = await Calendar.ExpoCalendarReminder.get(reminderId);
-  await rem.update({
+  const existing = await Calendar.getReminderAsync(reminderId);
+  await Calendar.updateReminderAsync(reminderId, {
+    title: existing.title,
+    notes: existing.notes,
+    location: existing.location,
     completed: nextCompleted,
     completionDate: nextCompleted ? new Date() : undefined,
   });
@@ -225,11 +241,11 @@ export async function createAppleReminder(
   if (Platform.OS !== 'ios') {
     return true;
   }
-  const perm = await Calendar.requestRemindersPermissions();
+  const perm = await Calendar.requestRemindersPermissionsAsync();
   if (!perm.granted) {
     throw new Error('未授予苹果「提醒事项」权限，请在系统设置中开启');
   }
-  const reminderCalendars = await Calendar.getCalendars(Calendar.EntityTypes.REMINDER);
+  const reminderCalendars = await Calendar.getCalendarsAsync(Calendar.EntityTypes.REMINDER);
   const writable = reminderCalendars.find((c) => c.allowsModifications) || reminderCalendars[0];
   if (!writable) {
     throw new Error('未找到可写入的提醒事项列表');
@@ -245,7 +261,7 @@ export async function createAppleReminder(
     dueDate = new Date(y, m - 1, d, 9, 0, 0);
   }
 
-  await writable.createReminder({
+  await Calendar.createReminderAsync(writable.id, {
     title: title.trim(),
     notes: notes?.trim() || undefined,
     dueDate,

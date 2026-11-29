@@ -22,6 +22,7 @@ from garmin_service import (
     create_garmin_client,
     fetch_daily_health,
     fetch_running_hub,
+    fetch_run_route,
     fetch_workout_detail,
     log_hydration_to_garmin,
     log_weight_to_garmin,
@@ -36,7 +37,7 @@ VOICE_DIR = DATA_DIR / "voice_notes"
 for d in (GARMIN_CACHE_DIR, BRIEF_CACHE_DIR, VOICE_DIR):
     d.mkdir(parents=True, exist_ok=True)
 
-app = FastAPI(title="MyDaily Personal Backend", version="1.10.0")
+app = FastAPI(title="MyDaily Personal Backend", version="1.11.0")
 
 app.add_middleware(
     CORSMiddleware,
@@ -127,7 +128,7 @@ def ping(request: Request) -> dict[str, Any]:
     return {
         "ok": True,
         "service": "MyDaily Backend",
-        "version": "1.10.0",
+        "version": "1.11.0",
         "auth_required": bool(expected),
         "token_valid": token_ok,
         "server_time": datetime.now(CN_TZ).strftime("%Y-%m-%d %H:%M:%S"),
@@ -149,6 +150,14 @@ def get_garmin_running_hub(
             return fetch_running_hub(client, force_refresh=refresh)
         except Exception as exc:
             raise HTTPException(status_code=502, detail=f"获取佳明跑步汇总失败: {exc}") from exc
+
+
+@app.get("/api/garmin/run-route/{activity_id}")
+def get_run_route(activity_id: int):
+    try:
+        return fetch_run_route(_get_client(force_reconnect=False), activity_id)
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail="获取轨迹失败") from exc
 
 
 @app.get("/api/garmin/activity/{activity_id}")

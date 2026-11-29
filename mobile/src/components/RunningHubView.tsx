@@ -1,11 +1,14 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert, Image, Pressable,
   ScrollView,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as ImagePicker from 'expo-image-picker';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import Svg, { Circle, Ellipse, Path } from 'react-native-svg';
@@ -20,12 +23,10 @@ interface Props {
   onRefresh?: () => void;
 }
 
-function heatCellColor(km: number): string {
+function heatCellColor(km: number, peak: number): string {
   if (km <= 0) return '#262C36';
-  if (km < 5) return '#065F46';
-  if (km < 10) return '#059669';
-  if (km < 20) return '#10B981';
-  return '#34D399';
+  const ratio = km / Math.max(peak, km);
+  return `rgb(${Math.round(180 - 174 * ratio)}, ${Math.round(246 - 119 * ratio)}, ${Math.round(215 - 125 * ratio)})`;
 }
 
 export const RunningHubView: React.FC<Props> = ({
@@ -35,6 +36,24 @@ export const RunningHubView: React.FC<Props> = ({
 }) => {
   const [selectedMonthIdx, setSelectedMonthIdx] = useState<number>(0);
   const [footprintOpen, setFootprintOpen] = useState<boolean>(false);
+
+  const [reviewOpen, setReviewOpen] = useState(false);
+  const [avatar, setAvatar] = useState<string | null>(null);
+  useEffect(() => {
+    AsyncStorage.getItem('runnerAvatar').then(setAvatar).catch(() => {});
+  }, []);
+  async function pickAvatar() {
+    try {
+      const result = await ImagePicker.launchImageLibraryAsync({mediaTypes: ['images'], allowsEditing: true, aspect: [1,1], quality: 0.45, base64: true});
+      if (result.canceled) return;
+      const asset = result.assets[0];
+      const uri = asset.base64 ? `data:image/jpeg;base64,${asset.base64}` : asset.uri;
+      await AsyncStorage.setItem('runnerAvatar', uri);
+      setAvatar(uri);
+    } catch {
+      Alert.alert('头像保存失败', '请重新选择一张较小的照片');
+    }
+  }
 
   const months = hub?.months || [];
   const safeIdx = Math.min(selectedMonthIdx, Math.max(0, months.length - 1));
@@ -58,6 +77,8 @@ export const RunningHubView: React.FC<Props> = ({
     }
     return cells;
   }, [activeMonth]);
+
+  const peakDayKm = Math.max(0, ...calendarCells.map(day => day.km));
 
   // Recent 6 months trend bars (chronological left -> right)
   const recentSixMonths = useMemo(() => {
@@ -91,210 +112,11 @@ export const RunningHubView: React.FC<Props> = ({
   const { profile, this_week, footprint } = hub;
   const maxWeekDayKm = Math.max(8, ...this_week.days.map((d) => d.km));
 
-  return (
-    <View style={styles.container}>
-      {/* 1. Sigma-Style Dark Athlete Lifetime Profile Hero Card */}
-      <View style={styles.heroCard}>
-        <View style={styles.heroProfileRow}>
-          <View style={styles.runnerAvatar}>
-            <Ionicons name="footsteps" size={20} color="#34D399" />
-          </View>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.runnerName}>{profile.runner_name}</Text>
-            <View style={styles.tagRow}>
-              <View style={styles.runnerTag}>
-                <Text style={styles.runnerTagTxt}>🏃 累计 {profile.total_runs} 次开跑</Text>
-              </View>
-              <View style={styles.runnerTag}>
-                <Text style={styles.runnerTagTxt}>🌏 跨越 {profile.years_span} 年</Text>
-              </View>
-            </View>
-          </View>
-        </View>
-
-        <View style={styles.lifetimeRow}>
-          <View style={styles.lifetimeCol}>
-            <Text style={styles.lifetimeVal}>{profile.total_km.toFixed(1)}</Text>
-            <Text style={styles.lifetimeLbl}>总里程 (公里)</Text>
-          </View>
-          <View style={styles.lifetimeDivider} />
-          <View style={styles.lifetimeCol}>
-            <Text style={styles.lifetimeVal}>{profile.total_hours.toFixed(1)}</Text>
-            <Text style={styles.lifetimeLbl}>总时长 (时)</Text>
-          </View>
-          <View style={styles.lifetimeDivider} />
-          <SpringPressable
-            style={styles.lifetimeCol}
-            onPress={() => {
-              Haptics.selectionAsync().catch(() => {});
-              setFootprintOpen(true);
-            }}
-          >
-            <Text style={[styles.lifetimeVal, { color: '#34D399' }]}>
-              {profile.cities_count}
-            </Text>
-            <Text style={styles.lifetimeLbl}>跑过城市 (个) ›</Text>
-          </SpringPressable>
-        </View>
-      </View>
-
-      {/* 2. Sigma Side-by-Side Bento: 本周运动 + X月回顾 热力矩阵 */}
-      <View style={styles.bentoPairRow}>
-        {/* Left: 本周运动 Bar Chart */}
-        <View style={styles.darkBentoCard}>
-          <View style={styles.bentoHeader}>
-            <Text style={styles.bentoTitle}>本周运动</Text>
-            <Text style={styles.bentoCyanVal}>
-              {this_week.total_km.toFixed(1)}
-              <Text style={styles.bentoUnitCyan}> 公里</Text>
-            </Text>
-          </View>
-
-          <View style={styles.weekChartArea}>
-            {/* Subtle dashed reference lines */}
-            <View style={[styles.dashedGridLine, { top: '18%' }]} />
-            <View style={[styles.dashedGridLine, { top: '52%' }]} />
-            <View style={[styles.dashedGridLine, { top: '85%' }]} />
-
-            <View style={styles.barsRow}>
-              {this_week.days.map((d) => {
-                const heightPct = d.km > 0 ? Math.max(12, (d.km / maxWeekDayKm) * 100) : 0;
-                return (
-                  <View key={d.date} style={styles.barCol}>
-                    <View style={styles.barTrack}>
-                      {d.km > 0 && (
-                        <View style={[styles.barFill, { height: `${heightPct}%` }]}>
-                          <View style={styles.barTopCap} />
-                        </View>
-                      )}
-                    </View>
-                    <Text
-                      style={[
-                        styles.barDayLbl,
-                        d.is_today && { color: '#38BDF8', fontWeight: '800' },
-                      ]}
-                    >
-                      {d.label}
-                    </Text>
-                  </View>
-                );
-              })}
-            </View>
-          </View>
-        </View>
-
-        {/* Right: X月回顾 Calendar Heatmap */}
-        <View style={styles.darkBentoCard}>
-          <View style={styles.bentoHeader}>
-            <Text style={styles.bentoTitle}>
-              {activeMonth ? `${activeMonth.month_num}月回顾` : '本月回顾'}
-            </Text>
-            <Text style={styles.bentoGreenVal}>
-              {activeMonth?.runs_count ?? 0}
-              <Text style={styles.bentoUnitGreen}> 次</Text>
-            </Text>
-          </View>
-
-          <View style={styles.heatmapGrid}>
-            {calendarCells.map((cell) => (
-              <View
-                key={cell.key}
-                style={[
-                  styles.heatCell,
-                  cell.empty
-                    ? { backgroundColor: 'transparent' }
-                    : { backgroundColor: heatCellColor(cell.km) },
-                ]}
-              />
-            ))}
-          </View>
-        </View>
-      </View>
-
-      {/* 3. Sigma "地图日记 · 已跑过地区" Entry Card */}
-      <SpringPressable
-        style={styles.mapDiaryCard}
-        scaleDown={0.982}
-        onPress={() => {
-          Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-          setFootprintOpen(true);
-        }}
-      >
-        {/* Decorative topographic route lines + stamp */}
-        <Svg
-          pointerEvents="none"
-          width="100%"
-          height="100%"
-          viewBox="0 0 360 120"
-          style={StyleSheet.absoluteFill}
-        >
-          <Path
-            d="M0,92 Q65,68 125,86 T245,74 T360,96"
-            fill="none"
-            stroke="rgba(56, 189, 248, 0.14)"
-            strokeWidth={2.2}
-          />
-          <Path
-            d="M20,108 Q110,85 185,102 T340,78"
-            fill="none"
-            stroke="rgba(16, 185, 129, 0.16)"
-            strokeWidth={1.6}
-          />
-        </Svg>
-
-        <View style={styles.mapDiaryTop}>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.mapDiaryTitle}>地图日记</Text>
-            <Text style={styles.mapDiarySub}>
-              你点亮了{' '}
-              <Text style={styles.mapDiaryBigNum}>{profile.cities_count}</Text>{' '}
-              个城市，去看看吧 ›
-            </Text>
-          </View>
-
-          <View style={styles.unlockStamp}>
-            <Svg width={74} height={46} viewBox="0 0 74 46">
-              <Ellipse
-                cx={37}
-                cy={23}
-                rx={34}
-                ry={19}
-                stroke="rgba(251, 191, 36, 0.42)"
-                strokeWidth={1.2}
-                fill="rgba(251, 191, 36, 0.05)"
-              />
-              <Circle
-                cx={37}
-                cy={23}
-                r={15}
-                stroke="rgba(251, 191, 36, 0.25)"
-                strokeWidth={0.9}
-                fill="none"
-              />
-            </Svg>
-            <Text style={styles.unlockStampTxt}>足迹地图</Text>
-          </View>
-        </View>
-
-        {footprint.cities.length > 0 && (
-          <View style={styles.cityPreviewWrap}>
-            {footprint.cities.slice(0, 6).map((c) => (
-              <View key={c.city} style={styles.cityMiniChip}>
-                <View style={styles.cityMiniDot} />
-                <Text style={styles.cityMiniTxt}>
-                  {c.city} {c.total_km}km
-                </Text>
-              </View>
-            ))}
-          </View>
-        )}
-      </SpringPressable>
-
-      {/* 4. Monthly Running Summary & Month Switcher */}
-      <View style={styles.monthSectionCard}>
+  if (reviewOpen) return (
+<View style={styles.monthSectionCard}>
         <View style={styles.monthHeaderRow}>
-          <Text style={styles.sectionTitle}>每月跑步汇总</Text>
-          <Text style={styles.sectionHint}>共 {months.length} 个活跃月份</Text>
+          <Pressable onPress={() => setReviewOpen(false)}><Text style={styles.sectionTitle}>‹ 返回跑步</Text></Pressable>
+          <Text style={styles.sectionHint}>{activeMonth?.year} 年 {activeMonth?.month_num} 月回顾</Text>
         </View>
 
         {/* Horizontal Month Selector Pills */}
@@ -452,6 +274,217 @@ export const RunningHubView: React.FC<Props> = ({
             ))}
           </View>
         )}
+      </View>
+  );
+
+  return (
+    <View style={styles.container}>
+      {/* 1. Sigma-Style Dark Athlete Lifetime Profile Hero Card */}
+      <View style={styles.heroCard}>
+        <View style={styles.heroProfileRow}>
+          <Pressable accessibilityLabel="更换跑步头像" onPress={pickAvatar} style={styles.runnerAvatar}>
+            {avatar ? <Image source={{uri: avatar}} style={{width:44,height:44,borderRadius:22}} /> : <Ionicons name="camera-outline" size={20} color="#34D399" />}
+          </Pressable>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.runnerName}>{profile.runner_name}</Text>
+            <View style={styles.tagRow}>
+              <View style={styles.runnerTag}>
+                <Text style={styles.runnerTagTxt}>🏃 累计 {profile.total_runs} 次开跑</Text>
+              </View>
+              <View style={styles.runnerTag}>
+                <Text style={styles.runnerTagTxt}>🌏 跨越 {profile.years_span} 年</Text>
+              </View>
+            </View>
+          </View>
+        </View>
+
+        <View style={styles.lifetimeRow}>
+          <View style={styles.lifetimeCol}>
+            <Text style={styles.lifetimeVal}>{profile.total_km.toFixed(1)}</Text>
+            <Text style={styles.lifetimeLbl}>总里程 (公里)</Text>
+          </View>
+          <View style={styles.lifetimeDivider} />
+          <View style={styles.lifetimeCol}>
+            <Text style={styles.lifetimeVal}>{profile.total_hours.toFixed(1)}</Text>
+            <Text style={styles.lifetimeLbl}>总时长 (时)</Text>
+          </View>
+          <View style={styles.lifetimeDivider} />
+          <SpringPressable
+            style={styles.lifetimeCol}
+            onPress={() => {
+              Haptics.selectionAsync().catch(() => {});
+              setFootprintOpen(true);
+            }}
+          >
+            <Text style={[styles.lifetimeVal, { color: '#34D399' }]}>
+              {profile.cities_count}
+            </Text>
+            <Text style={styles.lifetimeLbl}>跑过城市 (个) ›</Text>
+          </SpringPressable>
+        </View>
+      </View>
+
+      {/* 2. Sigma Side-by-Side Bento: 本周运动 + X月回顾 热力矩阵 */}
+      <View style={styles.bentoPairRow}>
+        {/* Left: 本周运动 Bar Chart */}
+        <View style={styles.darkBentoCard}>
+          <View style={styles.bentoHeader}>
+            <Text style={styles.bentoTitle}>本周运动</Text>
+            <Text style={styles.bentoCyanVal}>
+              {this_week.total_km.toFixed(1)}
+              <Text style={styles.bentoUnitCyan}> 公里</Text>
+            </Text>
+          </View>
+
+          <View style={styles.weekChartArea}>
+            {/* Subtle dashed reference lines */}
+            <View style={[styles.dashedGridLine, { top: '18%' }]} />
+            <View style={[styles.dashedGridLine, { top: '52%' }]} />
+            <View style={[styles.dashedGridLine, { top: '85%' }]} />
+
+            <View style={styles.barsRow}>
+              {this_week.days.map((d) => {
+                const heightPct = d.km > 0 ? Math.max(12, (d.km / maxWeekDayKm) * 100) : 0;
+                return (
+                  <View key={d.date} style={styles.barCol}>
+                    <View style={styles.barTrack}>
+                      {d.km > 0 && (
+                        <View style={[styles.barFill, { height: `${heightPct}%` }]}>
+                          <View style={styles.barTopCap} />
+                        </View>
+                      )}
+                    </View>
+                    <Text
+                      style={[
+                        styles.barDayLbl,
+                        d.is_today && { color: '#38BDF8', fontWeight: '800' },
+                      ]}
+                    >
+                      {d.label}
+                    </Text>
+                  </View>
+                );
+              })}
+            </View>
+          </View>
+        </View>
+
+        {/* Right: X月回顾 Calendar Heatmap */}
+        <Pressable accessibilityLabel="打开月度跑步回顾" onPress={() => setReviewOpen(true)} style={styles.darkBentoCard}>
+          <View style={styles.bentoHeader}>
+            <Text style={styles.bentoTitle}>
+              {activeMonth ? `${activeMonth.month_num}月回顾` : '本月回顾'}
+            </Text>
+            <Text style={styles.bentoGreenVal}>
+              {activeMonth?.runs_count ?? 0}
+              <Text style={styles.bentoUnitGreen}> 次</Text>
+            </Text>
+          </View>
+
+          <View style={styles.heatmapGrid}>
+            {calendarCells.map((cell) => (
+              <View
+                key={cell.key}
+                style={[
+                  styles.heatCell,
+                  cell.empty
+                    ? { backgroundColor: 'transparent' }
+                    : { backgroundColor: heatCellColor(cell.km, peakDayKm) },
+                ]}
+              />
+            ))}
+          </View>
+        </Pressable>
+      </View>
+
+      {/* 3. Sigma "地图日记 · 已跑过地区" Entry Card */}
+      <SpringPressable
+        style={styles.mapDiaryCard}
+        scaleDown={0.982}
+        onPress={() => {
+          Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+          setFootprintOpen(true);
+        }}
+      >
+        {/* Decorative topographic route lines + stamp */}
+        <Svg
+          pointerEvents="none"
+          width="100%"
+          height="100%"
+          viewBox="0 0 360 120"
+          style={StyleSheet.absoluteFill}
+        >
+          <Path
+            d="M0,92 Q65,68 125,86 T245,74 T360,96"
+            fill="none"
+            stroke="rgba(56, 189, 248, 0.14)"
+            strokeWidth={2.2}
+          />
+          <Path
+            d="M20,108 Q110,85 185,102 T340,78"
+            fill="none"
+            stroke="rgba(16, 185, 129, 0.16)"
+            strokeWidth={1.6}
+          />
+        </Svg>
+
+        <View style={styles.mapDiaryTop}>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.mapDiaryTitle}>地图日记</Text>
+            <Text style={styles.mapDiarySub}>
+              你点亮了{' '}
+              <Text style={styles.mapDiaryBigNum}>{profile.cities_count}</Text>{' '}
+              个城市，去看看吧 ›
+            </Text>
+          </View>
+
+          <View style={styles.unlockStamp}>
+            <Svg width={74} height={46} viewBox="0 0 74 46">
+              <Ellipse
+                cx={37}
+                cy={23}
+                rx={34}
+                ry={19}
+                stroke="rgba(251, 191, 36, 0.42)"
+                strokeWidth={1.2}
+                fill="rgba(251, 191, 36, 0.05)"
+              />
+              <Circle
+                cx={37}
+                cy={23}
+                r={15}
+                stroke="rgba(251, 191, 36, 0.25)"
+                strokeWidth={0.9}
+                fill="none"
+              />
+            </Svg>
+            <Text style={styles.unlockStampTxt}>足迹地图</Text>
+          </View>
+        </View>
+
+        {footprint.cities.length > 0 && (
+          <View style={styles.cityPreviewWrap}>
+            {footprint.cities.slice(0, 6).map((c) => (
+              <View key={c.city} style={styles.cityMiniChip}>
+                <View style={styles.cityMiniDot} />
+                <Text style={styles.cityMiniTxt}>
+                  {c.city} {c.total_km}km
+                </Text>
+              </View>
+            ))}
+          </View>
+        )}
+      </SpringPressable>
+
+      <View style={styles.monthSectionCard}>
+        <Text style={styles.sectionTitle}>我的最佳成绩</Text>
+        {hub.records?.length ? hub.records.map(r => (
+          <SpringPressable key={r.label} style={styles.runItemRow} onPress={() => onOpenWorkoutDetail(r.activity_id)}>
+            <Text style={[styles.runNameTxt,{flex:1}]}>{r.label}</Text>
+            <Text style={styles.runDistBig}>{r.result}</Text>
+            <Ionicons name="chevron-forward" size={16} color="#64748B" />
+          </SpringPressable>
+        )) : <Text style={styles.sectionHint}>暂无已同步的佳明个人纪录</Text>}
       </View>
 
       {/* Full-Screen Unlocked Cities Map Diary Modal */}
@@ -650,11 +683,13 @@ const styles = StyleSheet.create({
   heatmapGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 3.5,
+    gap: 0,
     marginTop: 10,
   },
   heatCell: {
-    width: '11.6%',
+    width: '14.285%',
+    borderWidth: 1.5,
+    borderColor: '#171B24',
     aspectRatio: 1,
     borderRadius: 3.5,
   },

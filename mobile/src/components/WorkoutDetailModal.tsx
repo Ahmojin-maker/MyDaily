@@ -175,6 +175,7 @@ const SvgCurveCard: React.FC<{
 
 export const WorkoutDetailModal: React.FC<Props> = ({ activityId, onClose }) => {
   const insets = useSafeAreaInsets();
+  const [table, setTable] = useState(false);
   const [detail, setDetail] = useState<GarminWorkoutDetail | null>(null);
   const [loading, setLoading] = useState<boolean>(false);
   const [err, setErr] = useState<string | null>(null);
@@ -211,10 +212,9 @@ export const WorkoutDetailModal: React.FC<Props> = ({ activityId, onClose }) => 
   const minSplitPace = fullSplits.length
     ? Math.min(...fullSplits.map((s) => s.pace_sec as number))
     : null;
-  const maxSplitPace = (detail?.splits || []).reduce(
-    (mx, s) => (s.pace_sec && s.pace_sec > mx ? s.pace_sec : mx),
-    300
-  );
+  const paces = (detail?.splits || []).map(s => s.pace_sec || 0).filter(p => p > 0);
+  const fastest = Math.min(...paces);
+  const slowest = Math.max(...paces);
 
   return (
     <Modal
@@ -438,22 +438,27 @@ export const WorkoutDetailModal: React.FC<Props> = ({ activityId, onClose }) => 
               <View style={styles.card}>
                 <View style={styles.cardTitleRow}>
                   <Ionicons name="timer-outline" size={17} color="#0284C7" />
-                  <Text style={styles.cardTitle}>每公里分段配速与步态</Text>
-                  <Text style={styles.cardSubRight}>共 {detail.splits.length} 段</Text>
+                  <Text style={styles.cardTitle}>公里分段</Text>
+                  <SpringPressable accessibilityRole="button" onPress={() => setTable(!table)}>
+                    <Text style={styles.cardSubRight}>{table ? '柱状图 ▤' : '数据表 ▦'}</Text>
+                  </SpringPressable>
                 </View>
 
-                {detail.splits.map((sp, idx) => {
+                {table ? [
+                  ['序号', '距离/km', '配速', '心率', '步频', '触地/ms'],
+                  ...detail.splits.map((s, i) => [i + 1, s.distance_km, s.pace_text, s.avg_hr, s.cadence, s.gct_ms]),
+                ].map((cells, i) => (
+                  <View key={i} style={{ flexDirection: 'row', paddingVertical: 7, backgroundColor: i % 2 ? '#fff' : '#F3F6F7' }}>
+                    {cells.map((v, col) => <Text key={col} adjustsFontSizeToFit numberOfLines={1} style={{ flex: 1, textAlign: 'center', fontSize: 12 }}>{v ?? '—'}</Text>)}
+                  </View>
+                )) : detail.splits.map((sp, idx) => {
                   const isFastest =
                     minSplitPace != null &&
                     sp.distance_km >= 0.85 &&
                     sp.pace_sec === minSplitPace;
                   // Faster pace (smaller sec) = fuller bar
-                  const barPct = sp.pace_sec
-                    ? Math.max(
-                        28,
-                        Math.min(100, Math.round((1 - (sp.pace_sec - 210) / Math.max(maxSplitPace - 180, 120)) * 100))
-                      )
-                    : 40;
+                  const barPct = !sp.pace_sec ? 0 : slowest === fastest ? 100 :
+                    28 + 72 * (slowest - sp.pace_sec) / (slowest - fastest);
 
                   return (
                     <View
@@ -487,17 +492,7 @@ export const WorkoutDetailModal: React.FC<Props> = ({ activityId, onClose }) => 
                           {sp.pace_text}
                         </Text>
                       </View>
-                      <Text style={styles.splitMetaTxt}>
-                        {[
-                          sp.avg_hr ? `❤️ ${sp.avg_hr} bpm` : null,
-                          sp.cadence ? `步频 ${sp.cadence}` : null,
-                          sp.stride_cm ? `步幅 ${sp.stride_cm}cm` : null,
-                          sp.gct_ms ? `触地 ${sp.gct_ms}ms` : null,
-                          sp.elev_gain ? `爬升 +${sp.elev_gain}m` : null,
-                        ]
-                          .filter(Boolean)
-                          .join(' · ')}
-                      </Text>
+
                     </View>
                   );
                 })}

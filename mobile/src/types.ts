@@ -201,6 +201,7 @@ export interface AppleReminderItem {
   completed: boolean;
   priority: number;
   notes?: string | null;
+  list_id?: string;
   list_title?: string;
 }
 
@@ -366,10 +367,12 @@ export interface RunningCityFootprint {
   latitude: number;
   longitude: number;
   raw_lat: number;
+  run_ids?: string[];
   featured_runs: RunningMonthRunItem[];
 }
 
 export interface GarminRunningHubData {
+  records?: { label: string; result: string; activity_id: string }[];
   fetched_at: string;
   profile: {
     runner_name: string;

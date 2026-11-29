@@ -1,4 +1,4 @@
-export const APP_VERSION = '1.10.0';
+export const APP_VERSION = '1.11.0';
 
 export interface ChangelogEntry {
   version: string;
@@ -8,6 +8,16 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG_HISTORY: ChangelogEntry[] = [
+  { version: '1.11.0', date: '2026-11-29', title: '待办分类与跑步回顾', changes: ['待办按苹果列表分组，可在顶部切换语音备忘录。跑步新增分段双视图、月历回顾、自选头像、城市轨迹叠加和可点开的佳明个人纪录。'] },
+  {
+    version: '1.10.1',
+    date: '2026-11-29',
+    title: '修复 Expo Go 真机日历、提醒事项与 iCloud 订阅同步报错',
+    changes: [
+      '切换至全环境兼容的 expo-calendar/legacy 原生 EventKit 接口，修复 Expo Go 下 TypeError 警告',
+      '优化提醒事项勾选与更新逻辑，确保标题、备注与到期闹钟在双向同步时完整保留',
+    ],
+  },
   {
     version: '1.10.0',
     date: '2026-11-29',

@@ -410,10 +410,66 @@ def _te_score_desc_cn(score: float | None, is_anaerobic: bool = False) -> str:
     return "过度负荷"
 
 
+def fetch_run_route(client: Garmin, activity_id: int) -> list[dict[str, float]]:
+    from tempfile import NamedTemporaryFile
+    folder = BASE_DIR / "data" / "run_routes"
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / f"{activity_id}.json"
+    if path.exists():
+        return json.loads(path.read_text(encoding="utf8"))
+    payload = client.get_activity_map_details(activity_id, 1200, 0)
+    track = payload.get("gPolyline") or {}
+    encoded = track.get("encodedSamples") or ""
+    coords = []
+    pos = lat = lon = 0
+    while pos < len(encoded):
+        delta = []
+        for _ in range(2):
+            value = shift = 0
+            while True:
+                byte = ord(encoded[pos]) - 63
+                pos += 1
+                value |= (byte & 31) << shift
+                if byte < 32:
+                    break
+                shift += 5
+            delta.append(~(value >> 1) if value & 1 else value >> 1)
+        lat += delta[0]
+        lon += delta[1]
+        glat, glon = wgs84_to_gcj02(lat / 100000, lon / 100000)
+        coords.append({"latitude": round(glat, 6), "longitude": round(glon, 6)})
+    if coords:
+        with NamedTemporaryFile(mode="w", encoding="utf8", dir=folder, delete=False) as tmp:
+            json.dump(coords, tmp)
+        Path(tmp.name).replace(path)
+    return coords
+
+
+def running_records(client: Garmin) -> list[dict[str, str]]:
+    labels = {1: "1 公里", 2: "1 英里", 3: "5 公里", 4: "10 公里", 5: "半程马拉松", 6: "马拉松", 7: "最长距离"}
+    rows, _ = _safe_call("personal records", client.get_personal_record)
+    records = []
+    for row in rows or []:
+        key = row.get("typeId")
+        if key not in labels or not row.get("activityId") or "run" not in (row.get("activityType") or ""):
+            continue
+        value = row.get("value")
+        if not value:
+            continue
+        seconds = round(value)
+        result = f"{seconds // 60}:{seconds % 60:02d}"
+        if seconds >= 3600:
+            result = f"{seconds // 3600}:{seconds // 60 % 60:02d}:{seconds % 60:02d}"
+        if key == 7:
+            result = f"{value / 1000:.2f} km"
+        records.append({"label": labels[key], "result": result, "activity_id": str(row["activityId"])})
+    return records
+
+
 def fetch_workout_detail(client: Garmin, activity_id: str) -> dict[str, Any]:
     """Fetch full deep-dive workout analytics (GPS route, splits, HR/Pace/Elevation curves, Running Dynamics)."""
     ACT_FULL_CACHE_DIR.mkdir(parents=True, exist_ok=True)
-    cache_file = ACT_FULL_CACHE_DIR / f"{activity_id}.json"
+    cache_file = ACT_FULL_CACHE_DIR / f"v2-{activity_id}.json"
     if cache_file.exists():
         try:
             return json.loads(cache_file.read_text(encoding="utf-8"))
@@ -477,6 +533,10 @@ def fetch_workout_detail(client: Garmin, activity_id: str) -> dict[str, Any]:
         if isinstance(pt, dict) and pt.get("lat") is not None and pt.get("lon") is not None:
             glat, glon = wgs84_to_gcj02(float(pt["lat"]), float(pt["lon"]))
             route_coords.append({"latitude": glat, "longitude": glon})
+
+    if len(route_coords) < 2 and "run" in type_key:
+        fallback, _ = _safe_call("route", fetch_run_route, client, int(activity_id))
+        route_coords = fallback or []
 
     map_region = None
     if route_coords:
@@ -1489,6 +1549,7 @@ def fetch_running_hub(client: Garmin, force_refresh: bool = False) -> dict[str, 
                 "latitude": gcj_lat,
                 "longitude": gcj_lon,
                 "raw_lat": round(avg_wgs_lat, 5),
+                "run_ids": [r["id"] for r in all_city_runs if r.get("id")],
                 "featured_runs": featured_runs,
             }
         )
@@ -1516,6 +1577,7 @@ def fetch_running_hub(client: Garmin, force_refresh: bool = False) -> dict[str, 
     week_runs_cnt = sum(d["runs_count"] for d in week_days_list)
 
     return {
+        "records": running_records(client),
         "fetched_at": datetime.now(CN_TZ).strftime("%Y-%m-%d %H:%M:%S"),
         "profile": {
             "runner_name": runner_name,

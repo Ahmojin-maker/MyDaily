@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
-import * as Calendar from 'expo-calendar';
+import * as Calendar from 'expo-calendar/legacy';
 import * as DocumentPicker from 'expo-document-picker';
 import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
@@ -108,16 +108,16 @@ export function toMonthlyCny(item: SubscriptionItem): number {
   return cnyAmount * (CYCLE_META[item.cycle]?.monthlyFactor || 1);
 }
 
-async function getOrCreateICloudSubList(): Promise<Calendar.ExpoCalendar | null> {
+async function getOrCreateICloudSubList(): Promise<Calendar.Calendar | null> {
   if (Platform.OS !== 'ios') return null;
-  const perm = await Calendar.requestRemindersPermissions();
+  const perm = await Calendar.requestRemindersPermissionsAsync();
   if (!perm.granted) return null;
 
-  const remCals = await Calendar.getCalendars(Calendar.EntityTypes.REMINDER);
+  const remCals = await Calendar.getCalendarsAsync(Calendar.EntityTypes.REMINDER);
   const existing = remCals.find((c) => c.title === ICLOUD_SUB_LIST_TITLE && c.allowsModifications);
   if (existing) return existing;
 
-  const sources = Calendar.getSourcesSync();
+  const sources = await Calendar.getSourcesAsync();
   const icloudSource =
     sources.find(
       (s) =>
@@ -129,13 +129,30 @@ async function getOrCreateICloudSubList(): Promise<Calendar.ExpoCalendar | null>
 
   if (!icloudSource) return null;
 
-  return await Calendar.createCalendar({
+  const createdId = await Calendar.createCalendarAsync({
     title: ICLOUD_SUB_LIST_TITLE,
+    name: ICLOUD_SUB_LIST_TITLE,
     color: '#4F46E5',
     entityType: Calendar.EntityTypes.REMINDER,
     sourceId: icloudSource.id,
     source: icloudSource,
+    allowsModifications: true,
+    allowedAvailabilities: [],
   });
+
+  const refreshed = await Calendar.getCalendarsAsync(Calendar.EntityTypes.REMINDER);
+  return (
+    refreshed.find((c) => c.id === createdId) || {
+      id: createdId,
+      title: ICLOUD_SUB_LIST_TITLE,
+      color: '#4F46E5',
+      entityType: Calendar.EntityTypes.REMINDER,
+      sourceId: icloudSource.id,
+      source: icloudSource,
+      allowsModifications: true,
+      allowedAvailabilities: [],
+    }
+  );
 }
 
 function serializeSubNotes(item: SubscriptionItem): string {
@@ -182,7 +199,7 @@ function parseSubFromNotes(notes: string | undefined | null): SubscriptionItem |
 }
 
 async function upsertSingleSubToICloud(
-  cal: Calendar.ExpoCalendar,
+  cal: Calendar.Calendar,
   item: SubscriptionItem
 ): Promise<string | null> {
   const { nextDate } = computeNextBilling(item.startDate, item.cycle);
@@ -194,9 +211,10 @@ async function upsertSingleSubToICloud(
 
   if (item.icloudReminderId) {
     try {
-      const existingRem = await Calendar.ExpoCalendarReminder.get(item.icloudReminderId);
-      await existingRem.update({
+      const existingRem = await Calendar.getReminderAsync(item.icloudReminderId);
+      await Calendar.updateReminderAsync(item.icloudReminderId, {
         title: remTitle,
+        location: existingRem.location,
         dueDate: nextDate,
         notes: remNotes,
         completed: false,
@@ -208,13 +226,14 @@ async function upsertSingleSubToICloud(
     }
   }
 
-  const created = await cal.createReminder({
+  const createdId = await Calendar.createReminderAsync(cal.id, {
     title: remTitle,
     dueDate: nextDate,
     notes: remNotes,
+    completed: false,
     alarms: [{ relativeOffset: offsetMinutes }],
   });
-  return created.id || null;
+  return createdId || null;
 }
 
 export async function loadAndSyncSubscriptions(): Promise<{
@@ -239,14 +258,11 @@ export async function loadAndSyncSubscriptions(): Promise<{
       return { items: localItems, icloudSynced: false };
     }
 
-    const icloudReminders = await cal.listReminders(
-      null,
-      null,
-      Calendar.ReminderStatus.INCOMPLETE
-    );
+    const icloudReminders = await Calendar.getRemindersAsync([cal.id], null, null, null);
     const cloudMap = new Map<string, SubscriptionItem>();
 
     for (const rem of icloudReminders) {
+      if (rem.completed) continue;
       const parsed = parseSubFromNotes(rem.notes);
       if (parsed) {
         parsed.icloudReminderId = rem.id || null;
@@ -277,7 +293,10 @@ export async function loadAndSyncSubscriptions(): Promise<{
     await AsyncStorage.setItem(LOCAL_SUBS_KEY, JSON.stringify(finalItems));
     return {
       items: finalItems,
-      icloudSynced: cal.source?.name?.toLowerCase().includes('icloud') || cal.source?.type === Calendar.SourceType.CALDAV,
+      icloudSynced: Boolean(
+        cal.source?.name?.toLowerCase().includes('icloud') ||
+          cal.source?.type === Calendar.SourceType.CALDAV
+      ),
     };
   } catch (err) {
     console.warn('iCloud subscription sync warning:', err);
@@ -321,8 +340,7 @@ export async function removeSubscriptionItem(
   const target = currentList.find((s) => s.id === subId);
   if (Platform.OS === 'ios' && target?.icloudReminderId) {
     try {
-      const rem = await Calendar.ExpoCalendarReminder.get(target.icloudReminderId);
-      await rem.delete();
+      await Calendar.deleteReminderAsync(target.icloudReminderId);
     } catch {}
   }
   const nextList = currentList.filter((s) => s.id !== subId);
