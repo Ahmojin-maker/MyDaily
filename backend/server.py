@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import base64
+import binascii
 import json
 import os
 import secrets
@@ -15,7 +17,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from ai_service import analyze_voice_memo, generate_daily_brief, get_gemini_key, get_quota_status
+from ai_service import scan_nutrition_label, analyze_voice_memo, generate_daily_brief, get_gemini_key, get_quota_status
 from garmin_service import (
     BASE_DIR,
     ENV_PATH,
@@ -37,7 +39,7 @@ VOICE_DIR = DATA_DIR / "voice_notes"
 for d in (GARMIN_CACHE_DIR, BRIEF_CACHE_DIR, VOICE_DIR):
     d.mkdir(parents=True, exist_ok=True)
 
-app = FastAPI(title="MyDaily Personal Backend", version="1.11.4")
+app = FastAPI(title="MyDaily Personal Backend", version="1.12.0")
 
 app.add_middleware(
     CORSMiddleware,
@@ -128,7 +130,7 @@ def ping(request: Request) -> dict[str, Any]:
     return {
         "ok": True,
         "service": "MyDaily Backend",
-        "version": "1.11.4",
+        "version": "1.12.0",
         "auth_required": bool(expected),
         "token_valid": token_ok,
         "server_time": datetime.now(CN_TZ).strftime("%Y-%m-%d %H:%M:%S"),
@@ -276,6 +278,30 @@ def _save_voice_notes(date_str: str, notes: list[dict[str, Any]]) -> None:
     _voice_index_file(date_str).write_text(
         json.dumps(notes, ensure_ascii=False, indent=2), encoding="utf-8"
     )
+
+
+class NutritionPhoto(BaseModel):
+    image: str = Field(min_length=1, max_length=8_000_000)
+
+
+@app.post("/api/nutrition/scan")
+def scan_food_label(photo: NutritionPhoto) -> dict[str, str]:
+    try:
+        image = base64.b64decode(photo.image, validate=True)
+    except binascii.Error as exc:
+        raise HTTPException(400, "图片格式无效") from exc
+    if image.startswith(bytes.fromhex("ffd8ff")):
+        mime = "image/jpeg"
+    elif image.startswith(bytes.fromhex("89504e470d0a1a0a")):
+        mime = "image/png"
+    else:
+        raise HTTPException(415, "请选择 JPEG 或 PNG 照片")
+    try:
+        return scan_nutrition_label(image, mime)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(502, "营养表识别服务暂不可用，请重试或手动填写") from exc
 
 
 @app.get("/api/voice-notes")

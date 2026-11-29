@@ -901,6 +901,7 @@ function DashboardScreen() {
         {activeTab === 'health' && (
           <Animated.View key={`health-${dateStr}`} entering={ENTER_SPRING(0)} layout={LAYOUT_SPRING}>
             <HealthDetailView
+              date={dateStr}
               health={health}
               onRefreshHealth={() => loadAll(true)}
               onOpenWorkoutDetail={(id) => setSelectedWorkoutId(id)}

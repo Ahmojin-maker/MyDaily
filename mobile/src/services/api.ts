@@ -381,3 +381,14 @@ export async function fetchGarminRunningHub(
     };
   }
 }
+
+export async function scanFoodLabel(image: string): Promise<{name:string; kcal:string; fat:string; carb:string; protein:string}> {
+  if (image.length > 8_000_000) throw new Error('照片太大，请裁切至营养成分表后重试');
+  const res = await fetchWithTimeout((await getServerUrl()) + '/api/nutrition/scan', {
+    method: 'POST', headers: await buildAuthHeaders({'Content-Type':'application/json'}),
+    body: JSON.stringify({image}),
+  }, 60000);
+  const result = await res.json();
+  if (!res.ok) throw new Error(typeof result.detail === 'string' ? result.detail : '服务暂不可用，请手动填写');
+  return result;
+}

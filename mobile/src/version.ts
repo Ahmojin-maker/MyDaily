@@ -1,4 +1,4 @@
-export const APP_VERSION = '1.11.4';
+export const APP_VERSION = '1.12.0';
 
 export interface ChangelogEntry {
   version: string;
@@ -8,6 +8,7 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG_HISTORY: ChangelogEntry[] = [
+  { version: '1.12.0', date: '2026-11-29', title: '每日饮食记录', changes: ['减脂体重页新增六类餐次、食物营养查询、标签扫描和自建食物，按克数统计每日摄入。'] },
   { version: '1.11.4', date: '2026-11-29', title: '调整跑步分段距离', changes: ['分段数据表支持按 1、2、3、5、10、20 公里汇总，保留最后不足一段的距离。'] },
   { version: '1.11.3', date: '2026-11-29', title: '待办文件夹显示设置', changes: ['可在待办页选择显示哪些提醒事项文件夹，并在本机记住选择。'] },
   { version: '1.11.2', date: '2026-11-29', title: '地图日记全屏浏览', changes: ['下拉城市面板查看全屏地图，上拉底部手柄恢复列表。'] },

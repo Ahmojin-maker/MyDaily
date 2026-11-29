@@ -16,10 +16,12 @@ import Animated, { FadeInDown, LinearTransition } from 'react-native-reanimated'
 import type { GarminDailyData, GarminWorkoutItem } from '../types';
 import { logHydrationToGarmin, logWeightToGarmin } from '../services/api';
 import { KeyboardAwareSheet } from './KeyboardAwareSheet';
+import { MealDiary } from './MealDiary';
 import { OvernightStatusCard } from './OvernightStatusCard';
 import { SpringPressable } from './SpringPressable';
 
 interface Props {
+  date: string;
   health: GarminDailyData | null;
   onRefreshHealth?: () => void;
   onOpenWorkoutDetail?: (activityId: string) => void;
@@ -181,6 +183,7 @@ const WorkoutRow: React.FC<{
 
 export const HealthDetailView: React.FC<Props> = ({
   health,
+  date,
   onRefreshHealth,
   onOpenWorkoutDetail,
 }) => {
@@ -193,11 +196,11 @@ export const HealthDetailView: React.FC<Props> = ({
 
   if (!health) {
     return (
-      <View style={styles.emptyCard}>
+      <View style={styles.container}><MealDiary date={date}/><View style={styles.emptyCard}>
         <Ionicons name="watch-outline" size={36} color="#A1A1AA" />
         <Text style={styles.emptyTitle}>暂未拉取到佳明手表数据</Text>
         <Text style={styles.emptySub}>请下拉刷新或点击右上角设置检查云端连接</Text>
-      </View>
+      </View></View>
     );
   }
 
@@ -332,6 +335,8 @@ export const HealthDetailView: React.FC<Props> = ({
           {body?.fitness_age ? ` · 体能年龄 ${body.fitness_age}岁` : ''}
         </Text>
       </View>
+
+      <MealDiary date={date}/>
 
       {/* 3. Garmin Workouts (Tap to open Full GPS Route + Splits + Curves Detail Modal) */}
       <View style={styles.card}>

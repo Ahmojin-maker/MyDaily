@@ -1,0 +1,434 @@
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  Alert,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as Picker from 'expo-image-picker';
+import foods from '../services/foods.json';
+import { scanFoodLabel } from '../services/api';
+import { KeyboardAwareSheet } from './KeyboardAwareSheet';
+
+const meals = ['早餐', '午饭', '晚餐', '加餐', '练前餐', '练后餐'];
+const labels = {
+  kcal: '热量 (kcal)',
+  fat: '脂肪 (g)',
+  carb: '碳水 (g)',
+  protein: '蛋白质 (g)',
+};
+type Nutrient = keyof typeof labels;
+const nutrients = Object.keys(labels) as Nutrient[];
+type Food = (typeof foods)[number];
+type Entry = { id: string; meal: string; food: Food; grams: number };
+type Diary = { custom: Food[]; days: Record<string, Entry[]> };
+const key = 'mydaily.mealDiary.v1';
+const blank = { name: '', kcal: '', fat: '', carb: '', protein: '' };
+const fmt = (n: number) => Number(n.toFixed(1));
+const energy = (e: Entry) => (e.food.kcal * e.grams) / 100;
+const id = () =>
+  Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+function Button({
+  title,
+  onPress,
+  active = false,
+  disabled = false,
+}: {
+  title: string;
+  onPress: () => void;
+  active?: boolean;
+  disabled?: boolean;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      disabled={disabled}
+      onPress={onPress}
+      style={[s.button, active && s.active, disabled && { opacity: 0.5 }]}
+    >
+      <Text style={{ color: active ? 'white' : '#245548', fontWeight: '600' }}>
+        {title}
+      </Text>
+    </Pressable>
+  );
+}
+
+export function MealDiary({ date }: { date: string }) {
+  const [data, setData] = useState<Diary | null>(null);
+  const [readError, setReadError] = useState(false);
+  const [retry, setRetry] = useState(0);
+  const [day, setDay] = useState(date);
+  const [meal, setMeal] = useState(meals[0]);
+  const [open, setOpen] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [food, setFood] = useState<Food | null>(null);
+  const [draft, setDraft] = useState(blank);
+  const [grams, setGrams] = useState('100');
+  const [query, setQuery] = useState('');
+  const [scanning, setScanning] = useState(false);
+  const scanId = useRef(0);
+  const writing = useRef(false);
+  useEffect(() => {
+    let live = true;
+    AsyncStorage.getItem(key)
+      .then((raw) => {
+        const saved: Diary = raw ? JSON.parse(raw) : { custom: [], days: {} };
+        if (live) {
+          setData(saved);
+          setReadError(false);
+        }
+      })
+      .catch(() => {
+        if (live) setReadError(true);
+      });
+    return () => {
+      live = false;
+    };
+  }, [retry]);
+  async function save(next: Diary) {
+    if (writing.current) return false;
+    writing.current = true;
+    try {
+      await AsyncStorage.setItem(key, JSON.stringify(next));
+      setData(next);
+      return true;
+    } catch {
+      Alert.alert('记录保存失败', '请检查手机储存空间后重试');
+      return false;
+    } finally {
+      writing.current = false;
+    }
+  }
+  function close() {
+    scanId.current++;
+    setScanning(false);
+    setOpen(false);
+  }
+  function shiftDay(offset: number) {
+    const d = new Date(day + 'T12:00:00');
+    d.setDate(d.getDate() + offset);
+    setDay(
+      [
+        d.getFullYear(),
+        String(d.getMonth() + 1).padStart(2, '0'),
+        String(d.getDate()).padStart(2, '0'),
+      ].join('-'),
+    );
+  }
+  const entries = data?.days[day] || [];
+  const mealEntries = entries.filter((e) => e.meal === meal);
+  function updateEntries(next: Entry[]) {
+    return data && save({ ...data, days: { ...data.days, [day]: next } });
+  }
+  async function addEntry() {
+    const g = Number(grams);
+    if (!food || !Number.isFinite(g) || g <= 0 || g > 10000)
+      return Alert.alert('请填写有效的食用重量（克）');
+    if (await updateEntries([...entries, { id: id(), meal, food, grams: g }]))
+      close();
+  }
+  async function addFood() {
+    if (
+      !data ||
+      !draft.name.trim() ||
+      nutrients.some(
+        (k) =>
+          !draft[k].trim() ||
+          !Number.isFinite(Number(draft[k])) ||
+          Number(draft[k]) < 0 ||
+          Number(draft[k]) > (k === 'kcal' ? 1000 : 100),
+      )
+    )
+      return Alert.alert('请核对食物名称和全部四项每 100 克数值');
+    const item = {
+      id: id(),
+      name: draft.name.trim(),
+      kcal: Number(draft.kcal),
+      fat: Number(draft.fat),
+      carb: Number(draft.carb),
+      protein: Number(draft.protein),
+    };
+    if (await save({ ...data, custom: [item, ...data.custom] })) {
+      setFood(item);
+      setEditing(false);
+      setQuery(item.name);
+    }
+  }
+  async function scan(camera: boolean) {
+    const ticket = ++scanId.current;
+    setScanning(true);
+    try {
+      if (camera && !(await Picker.requestCameraPermissionsAsync()).granted)
+        throw new Error('请在系统设置中允许相机权限，或选择相册图片。');
+      const pick = camera
+        ? Picker.launchCameraAsync
+        : Picker.launchImageLibraryAsync;
+      const res = await pick({
+        mediaTypes: ['images'],
+        quality: 0.55,
+        base64: true,
+      });
+      if (res.canceled || ticket !== scanId.current) return;
+      const image = res.assets[0].base64;
+      if (!image) throw new Error('无法读取图片，请重新选择');
+      const fields = await scanFoodLabel(image);
+      if (ticket === scanId.current) {
+        setDraft(fields);
+        setEditing(true);
+      }
+    } catch (err) {
+      if (ticket === scanId.current)
+        Alert.alert(
+          '识别未完成',
+          err instanceof Error ? err.message : '请重试或手动填写',
+        );
+    } finally {
+      if (ticket === scanId.current) setScanning(false);
+    }
+  }
+  const matches = [...(data?.custom || []), ...foods].filter((f) =>
+    f.name.includes(query.trim()),
+  );
+  return (
+    <View style={s.card}>
+      <View style={s.row}>
+        <Text style={s.title}>饮食摄入</Text>
+        <Text style={s.energy}>
+          {fmt(entries.reduce((n, e) => n + energy(e), 0))} kcal
+        </Text>
+      </View>
+      <View style={s.row}>
+        <Button title="‹ 前一天" onPress={() => shiftDay(-1)} />
+        <Text>{day}</Text>
+        <Button title="后一天 ›" onPress={() => shiftDay(1)} />
+      </View>
+      <Text style={s.sub}>
+        {(['protein', 'carb', 'fat'] as const)
+          .map(
+            (k) =>
+              labels[k].split(' ')[0] +
+              ' ' +
+              fmt(
+                entries.reduce((v, e) => v + (e.food[k] * e.grams) / 100, 0),
+              ) +
+              ' g',
+          )
+          .join('  ·  ')}
+      </Text>
+      <View style={s.wrap}>
+        {meals.map((m) => (
+          <Button
+            key={m}
+            title={m}
+            active={meal === m}
+            onPress={() => setMeal(m)}
+          />
+        ))}
+      </View>
+      <View style={s.row}>
+        <Text style={s.heading}>
+          {meal} · {fmt(mealEntries.reduce((n, e) => n + energy(e), 0))} kcal
+        </Text>
+        <Button
+          title="＋ 记食物"
+          disabled={!data}
+          onPress={() => {
+            setEditing(false);
+            setFood(null);
+            setQuery('');
+            setGrams('100');
+            setOpen(true);
+          }}
+        />
+      </View>
+      {readError ? (
+        <Button
+          title="读取失败，点此重试"
+          onPress={() => setRetry((v) => v + 1)}
+        />
+      ) : (
+        !mealEntries.length && (
+          <Text style={s.sub}>
+            {data ? '本餐还没有食物记录' : '正在读取记录…'}
+          </Text>
+        )
+      )}
+      {mealEntries.map((e) => (
+        <View key={e.id} style={s.row}>
+          <Text style={{ flex: 1 }}>
+            {e.food.name} · {e.grams} g · {fmt(energy(e))} kcal
+          </Text>
+          <Button
+            title="移除"
+            onPress={() =>
+              Alert.alert('移除这项食物？', e.food.name, [
+                { text: '取消' },
+                {
+                  text: '移除',
+                  onPress: () =>
+                    void updateEntries(entries.filter((x) => x.id !== e.id)),
+                },
+              ])
+            }
+          />
+        </View>
+      ))}
+      <KeyboardAwareSheet
+        visible={open}
+        onClose={close}
+        header={
+          <View style={s.row}>
+            <Text style={s.title}>
+              {editing ? '添加食物营养' : meal + ' · 记食物'}
+            </Text>
+            <Button title="关闭" onPress={close} />
+          </View>
+        }
+      >
+        <View style={s.form}>
+          {editing ? (
+            <>
+              <Text style={s.heading}>核对每 100 g 营养成分</Text>
+              {(['name', ...nutrients] as const).map((k) => (
+                <View key={k}>
+                  <Text style={s.sub}>
+                    {k === 'name' ? '食物名称' : labels[k]}
+                  </Text>
+                  <TextInput
+                    style={s.input}
+                    value={draft[k]}
+                    onChangeText={(v) =>
+                      setDraft((old) => ({ ...old, [k]: v }))
+                    }
+                    keyboardType={k === 'name' ? 'default' : 'decimal-pad'}
+                  />
+                </View>
+              ))}
+              <Button title="保存食物并选择份量" active onPress={addFood} />
+              <Button title="返回选择" onPress={() => setEditing(false)} />
+            </>
+          ) : (
+            <>
+              <TextInput
+                placeholder="搜索食物名称"
+                value={query}
+                onChangeText={setQuery}
+                style={s.input}
+              />
+              <ScrollView
+                horizontal
+                keyboardShouldPersistTaps="handled"
+                contentContainerStyle={s.strip}
+              >
+                {matches.map((f) => (
+                  <Button
+                    key={f.id}
+                    title={f.name}
+                    active={food?.id === f.id}
+                    onPress={() => setFood(f)}
+                  />
+                ))}
+              </ScrollView>
+              {!matches.length && (
+                <Text style={s.sub}>
+                  没有匹配的食物，可手动添加或扫描包装。
+                </Text>
+              )}
+              {food && (
+                <>
+                  <Text style={s.heading}>{food.name} · 每 100 g</Text>
+                  <Text style={s.sub}>
+                    {food.kcal} kcal · 蛋白质 {food.protein} g · 碳水{' '}
+                    {food.carb} g · 脂肪 {food.fat} g
+                  </Text>
+                  <Text>食用重量（克）</Text>
+                  <TextInput
+                    style={s.input}
+                    keyboardType="decimal-pad"
+                    value={grams}
+                    onChangeText={setGrams}
+                  />
+                  <Button
+                    active
+                    title={
+                      '记入' +
+                      meal +
+                      ' · ' +
+                      fmt((food.kcal * (Number(grams) || 0)) / 100) +
+                      ' kcal'
+                    }
+                    onPress={addEntry}
+                  />
+                </>
+              )}
+              <View style={s.wrap}>
+                <Button
+                  title="手动添加"
+                  disabled={scanning}
+                  onPress={() => {
+                    setDraft({ ...blank, name: query });
+                    setEditing(true);
+                  }}
+                />
+                <Button
+                  title="拍营养表"
+                  disabled={scanning}
+                  onPress={() => scan(true)}
+                />
+                <Button
+                  title="从相册识别"
+                  disabled={scanning}
+                  onPress={() => scan(false)}
+                />
+              </View>
+              <Text style={s.sub}>
+                {scanning
+                  ? '正在读取营养表…'
+                  : '扫描会将所选照片发送至 Gemini 识别。请核对数值后保存。'}
+              </Text>
+              <Text style={s.sub}>
+                常见食物参考值来自 USDA FoodData
+                Central；包装食品可使用自己的标签。
+              </Text>
+            </>
+          )}
+        </View>
+      </KeyboardAwareSheet>
+    </View>
+  );
+}
+
+const s = StyleSheet.create({
+  card: { padding: 16, borderRadius: 20, backgroundColor: 'white', gap: 12 },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  strip: { gap: 6, paddingVertical: 4 },
+  form: { gap: 12, padding: 16 },
+  title: { fontSize: 18, fontWeight: '700', color: '#172A22' },
+  heading: { fontSize: 15, fontWeight: '600' },
+  energy: { color: '#047857', fontWeight: '700' },
+  sub: { color: '#53655C', fontSize: 13, lineHeight: 19 },
+  button: {
+    paddingHorizontal: 11,
+    paddingVertical: 8,
+    borderRadius: 10,
+    backgroundColor: '#EDF4EF',
+  },
+  active: { backgroundColor: '#11664D' },
+  input: {
+    borderWidth: 1,
+    borderColor: '#CBD5CD',
+    borderRadius: 10,
+    padding: 10,
+    color: '#18251C',
+  },
+});
