@@ -5,6 +5,7 @@ import type {
   AppleReminderItem,
   DailyBriefData,
   GarminDailyData,
+  GarminRunningHubData,
   GarminWorkoutDetail,
   VoiceNoteItem,
 } from '../types';
@@ -13,6 +14,7 @@ const SERVER_URL_KEY = 'mydaily_server_url_v1';
 const API_TOKEN_KEY = 'mydaily_api_token_v1';
 const GARMIN_CACHE_PREFIX = 'mydaily_garmin_cache_';
 const BRIEF_CACHE_PREFIX = 'mydaily_brief_cache_';
+const RUNNING_HUB_CACHE_KEY = 'mydaily_running_hub_cache_v1';
 
 const ENV_TUNNEL_URL = (process.env.EXPO_PUBLIC_API_URL || '').trim().replace(/\/+$/, '');
 const ENV_API_TOKEN = (process.env.EXPO_PUBLIC_API_TOKEN || '').trim();
@@ -335,4 +337,40 @@ export async function fetchWorkoutDetail(activityId: string): Promise<GarminWork
     throw new Error(txt || `加载运动详情失败 HTTP ${res.status}`);
   }
   return await res.json();
+}
+
+export async function fetchGarminRunningHub(
+  refresh = false
+): Promise<{ data: GarminRunningHubData | null; offlineCached: boolean; error?: string }> {
+  const baseUrl = await getServerUrl();
+  try {
+    const headers = await buildAuthHeaders();
+    const res = await fetchWithTimeout(
+      `${baseUrl}/api/garmin/running-hub?refresh=${refresh}`,
+      { headers },
+      45000
+    );
+    if (!res.ok) {
+      throw new Error(`HTTP ${res.status}`);
+    }
+    const json: GarminRunningHubData = await res.json();
+    await AsyncStorage.setItem(RUNNING_HUB_CACHE_KEY, JSON.stringify(json));
+    return { data: json, offlineCached: false };
+  } catch (err: any) {
+    try {
+      const cached = await AsyncStorage.getItem(RUNNING_HUB_CACHE_KEY);
+      if (cached) {
+        return {
+          data: JSON.parse(cached) as GarminRunningHubData,
+          offlineCached: true,
+          error: '离线模式：展示上次同步的跑步足迹缓存',
+        };
+      }
+    } catch {}
+    return {
+      data: null,
+      offlineCached: false,
+      error: err?.message || '无法拉取跑步汇总数据',
+    };
+  }
 }

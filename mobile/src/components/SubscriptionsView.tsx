@@ -1,11 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import {
   Alert,
-  Keyboard,
-  KeyboardAvoidingView,
-  Modal,
   Platform,
-  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -14,7 +10,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
-import Animated, { LinearTransition, SlideInDown } from 'react-native-reanimated';
+import Animated, { LinearTransition } from 'react-native-reanimated';
 import type {
   BillingCycle,
   SubscriptionCategory,
@@ -32,6 +28,7 @@ import {
   saveSubscriptionItem,
   toMonthlyCny,
 } from '../services/subscriptionSync';
+import { KeyboardAwareSheet } from './KeyboardAwareSheet';
 import { SpringPressable } from './SpringPressable';
 
 interface Props {
@@ -448,216 +445,200 @@ export const SubscriptionsView: React.FC<Props> = ({
       )}
 
       {/* Add / Edit Subscription Modal */}
-      <Modal
+      <KeyboardAwareSheet
         visible={modalOpen}
-        animationType="fade"
-        transparent
-        onRequestClose={() => setModalOpen(false)}
-      >
-        <KeyboardAvoidingView
-          style={styles.modalBackdrop}
-          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        >
-          <Pressable
-            style={StyleSheet.absoluteFill}
-            onPress={() => {
-              Keyboard.dismiss();
-              setModalOpen(false);
-            }}
-          />
-          <Animated.View
-            entering={SlideInDown.springify().damping(24).stiffness(280)}
-            style={styles.modalSheet}
-          >
-            <View style={styles.grabber} />
-            <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>
-                {editingId ? '编辑订阅项目' : '添加付费订阅'}
-              </Text>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-                {editingId && (
-                  <SpringPressable
-                    onPress={() => {
-                      const found = items.find((x) => x.id === editingId);
-                      if (found) handleDelete(found);
-                    }}
-                  >
-                    <Ionicons name="trash-outline" size={21} color="#EF4444" />
-                  </SpringPressable>
-                )}
-                <SpringPressable onPress={() => setModalOpen(false)}>
-                  <Ionicons name="close-circle" size={26} color="#A1A1AA" />
+        onClose={() => setModalOpen(false)}
+        header={
+          <View style={styles.modalHeader}>
+            <Text style={styles.modalTitle}>
+              {editingId ? '编辑订阅项目' : '添加付费订阅'}
+            </Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+              {editingId && (
+                <SpringPressable
+                  onPress={() => {
+                    const found = items.find((x) => x.id === editingId);
+                    if (found) handleDelete(found);
+                  }}
+                >
+                  <Ionicons name="trash-outline" size={21} color="#EF4444" />
                 </SpringPressable>
+              )}
+              <SpringPressable onPress={() => setModalOpen(false)}>
+                <Ionicons name="close-circle" size={26} color="#A1A1AA" />
+              </SpringPressable>
+            </View>
+          </View>
+        }
+        footer={
+          <SpringPressable style={styles.saveMainBtn} onPress={handleSave}>
+            <Ionicons name="cloud-upload-outline" size={18} color="#FFFFFF" />
+            <Text style={styles.saveMainBtnTxt}>保存并同步至 iCloud</Text>
+          </SpringPressable>
+        }
+      >
+        <View style={{ gap: 11, paddingBottom: 6 }}>
+          {/* Quick Preset Templates */}
+          {!editingId && (
+            <View style={{ gap: 6 }}>
+              <Text style={styles.fieldLabel}>常用订阅一键填入</Text>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                keyboardShouldPersistTaps="handled"
+              >
+                <View style={{ flexDirection: 'row', gap: 7 }}>
+                  {PRESET_TEMPLATES.map((tpl) => (
+                    <SpringPressable
+                      key={tpl.name}
+                      style={styles.tplChip}
+                      onPress={() => {
+                        setName(tpl.name);
+                        setPrice(tpl.price);
+                        setCurrency(tpl.currency);
+                        setCycle(tpl.cycle);
+                        setCategory(tpl.category);
+                      }}
+                    >
+                      <Text style={styles.tplChipTxt}>{tpl.name}</Text>
+                    </SpringPressable>
+                  ))}
+                </View>
+              </ScrollView>
+            </View>
+          )}
+
+          <Text style={styles.fieldLabel}>服务名称</Text>
+          <TextInput
+            style={styles.input}
+            value={name}
+            onChangeText={setName}
+            placeholder="如：iCloud+、Apple Music 日区、ChatGPT"
+            placeholderTextColor="#A1A1AA"
+          />
+
+          {/* Price + Currency (CNY / USD / HKD / JPY) */}
+          <View style={{ flexDirection: 'row', gap: 10 }}>
+            <View style={{ flex: 0.95 }}>
+              <Text style={styles.fieldLabel}>订阅金额</Text>
+              <TextInput
+                style={[styles.input, { marginTop: 5 }]}
+                value={price}
+                onChangeText={setPrice}
+                keyboardType="decimal-pad"
+                placeholder={currency === 'JPY' ? '如 1080' : '例如 21'}
+                placeholderTextColor="#A1A1AA"
+              />
+            </View>
+            <View style={{ flex: 1.45 }}>
+              <Text style={styles.fieldLabel}>币种（含日区 JP¥）</Text>
+              <View style={styles.currRow}>
+                {(['CNY', 'USD', 'HKD', 'JPY'] as SubscriptionCurrency[]).map((c) => (
+                  <SpringPressable
+                    key={c}
+                    style={[styles.currBtn, currency === c && styles.currBtnActive]}
+                    onPress={() => setCurrency(c)}
+                  >
+                    <Text
+                      style={[
+                        styles.currBtnTxt,
+                        currency === c && styles.currBtnTxtActive,
+                      ]}
+                    >
+                      {CURRENCY_META[c].symbol}
+                    </Text>
+                  </SpringPressable>
+                ))}
               </View>
             </View>
+          </View>
 
-            <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: 470 }}>
-              <View style={{ gap: 11, paddingBottom: 10 }}>
-                {/* Quick Preset Templates */}
-                {!editingId && (
-                  <View style={{ gap: 6 }}>
-                    <Text style={styles.fieldLabel}>常用订阅一键填入</Text>
-                    <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-                      <View style={{ flexDirection: 'row', gap: 7 }}>
-                        {PRESET_TEMPLATES.map((tpl) => (
-                          <SpringPressable
-                            key={tpl.name}
-                            style={styles.tplChip}
-                            onPress={() => {
-                              setName(tpl.name);
-                              setPrice(tpl.price);
-                              setCurrency(tpl.currency);
-                              setCycle(tpl.cycle);
-                              setCategory(tpl.category);
-                            }}
-                          >
-                            <Text style={styles.tplChipTxt}>{tpl.name}</Text>
-                          </SpringPressable>
-                        ))}
-                      </View>
-                    </ScrollView>
-                  </View>
-                )}
+          {/* Category Selection */}
+          <Text style={styles.fieldLabel}>分类类型</Text>
+          <View style={styles.chipWrapGrid}>
+            {ALL_CATEGORIES.map((cat) => {
+              const m = CATEGORY_META[cat];
+              const active = category === cat;
+              return (
+                <SpringPressable
+                  key={cat}
+                  style={[
+                    styles.optionPill,
+                    active && { backgroundColor: m.color, borderColor: m.color },
+                  ]}
+                  onPress={() => setCategory(cat)}
+                >
+                  <Ionicons
+                    name={m.icon as any}
+                    size={13}
+                    color={active ? '#FFFFFF' : m.color}
+                  />
+                  <Text style={[styles.optionPillTxt, active && { color: '#FFFFFF' }]}>
+                    {m.label}
+                  </Text>
+                </SpringPressable>
+              );
+            })}
+          </View>
 
-                <Text style={styles.fieldLabel}>服务名称</Text>
-                <TextInput
-                  style={styles.input}
-                  value={name}
-                  onChangeText={setName}
-                  placeholder="如：iCloud+、ChatGPT Plus、QQ音乐"
-                  placeholderTextColor="#A1A1AA"
-                />
+          {/* Billing Cycle */}
+          <Text style={styles.fieldLabel}>订阅周期</Text>
+          <View style={styles.chipWrapGrid}>
+            {ALL_CYCLES.map((cyc) => {
+              const active = cycle === cyc;
+              return (
+                <SpringPressable
+                  key={cyc}
+                  style={[styles.optionPill, active && styles.optionPillDark]}
+                  onPress={() => setCycle(cyc)}
+                >
+                  <Text style={[styles.optionPillTxt, active && { color: '#FFFFFF' }]}>
+                    {CYCLE_META[cyc].label}
+                  </Text>
+                </SpringPressable>
+              );
+            })}
+          </View>
 
-                {/* Price + Currency */}
-                <View style={{ flexDirection: 'row', gap: 10 }}>
-                  <View style={{ flex: 1.3 }}>
-                    <Text style={styles.fieldLabel}>订阅金额</Text>
-                    <TextInput
-                      style={[styles.input, { marginTop: 5 }]}
-                      value={price}
-                      onChangeText={setPrice}
-                      keyboardType="decimal-pad"
-                      placeholder="例如 21"
-                      placeholderTextColor="#A1A1AA"
-                    />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.fieldLabel}>币种</Text>
-                    <View style={styles.currRow}>
-                      {(['CNY', 'USD', 'HKD'] as SubscriptionCurrency[]).map((c) => (
-                        <SpringPressable
-                          key={c}
-                          style={[styles.currBtn, currency === c && styles.currBtnActive]}
-                          onPress={() => setCurrency(c)}
-                        >
-                          <Text
-                            style={[
-                              styles.currBtnTxt,
-                              currency === c && styles.currBtnTxtActive,
-                            ]}
-                          >
-                            {CURRENCY_META[c].symbol}
-                          </Text>
-                        </SpringPressable>
-                      ))}
-                    </View>
-                  </View>
-                </View>
+          {/* Start Date + Live Calculated Next Billing Date */}
+          <View style={styles.dateRowBox}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.fieldLabel}>订阅起始日 (YYYY-MM-DD)</Text>
+              <TextInput
+                style={[styles.input, { marginTop: 5 }]}
+                value={startDate}
+                onChangeText={setStartDate}
+                placeholder="2026-11-28"
+                placeholderTextColor="#A1A1AA"
+              />
+            </View>
+            <View style={styles.nextPreviewBox}>
+              <Text style={styles.nextPreviewLbl}>推算下次续费</Text>
+              <Text style={styles.nextPreviewDate}>{previewNext.nextDateStr}</Text>
+              <Text style={styles.nextPreviewRem}>还有 {previewNext.daysRemaining} 天</Text>
+            </View>
+          </View>
 
-                {/* Category Selection */}
-                <Text style={styles.fieldLabel}>分类类型</Text>
-                <View style={styles.chipWrapGrid}>
-                  {ALL_CATEGORIES.map((cat) => {
-                    const m = CATEGORY_META[cat];
-                    const active = category === cat;
-                    return (
-                      <SpringPressable
-                        key={cat}
-                        style={[
-                          styles.optionPill,
-                          active && { backgroundColor: m.color, borderColor: m.color },
-                        ]}
-                        onPress={() => setCategory(cat)}
-                      >
-                        <Ionicons
-                          name={m.icon as any}
-                          size={13}
-                          color={active ? '#FFFFFF' : m.color}
-                        />
-                        <Text style={[styles.optionPillTxt, active && { color: '#FFFFFF' }]}>
-                          {m.label}
-                        </Text>
-                      </SpringPressable>
-                    );
-                  })}
-                </View>
-
-                {/* Billing Cycle */}
-                <Text style={styles.fieldLabel}>订阅周期</Text>
-                <View style={styles.chipWrapGrid}>
-                  {ALL_CYCLES.map((cyc) => {
-                    const active = cycle === cyc;
-                    return (
-                      <SpringPressable
-                        key={cyc}
-                        style={[styles.optionPill, active && styles.optionPillDark]}
-                        onPress={() => setCycle(cyc)}
-                      >
-                        <Text style={[styles.optionPillTxt, active && { color: '#FFFFFF' }]}>
-                          {CYCLE_META[cyc].label}
-                        </Text>
-                      </SpringPressable>
-                    );
-                  })}
-                </View>
-
-                {/* Start Date + Live Calculated Next Billing Date */}
-                <View style={styles.dateRowBox}>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.fieldLabel}>订阅起始日 (YYYY-MM-DD)</Text>
-                    <TextInput
-                      style={[styles.input, { marginTop: 5 }]}
-                      value={startDate}
-                      onChangeText={setStartDate}
-                      placeholder="2026-11-28"
-                      placeholderTextColor="#A1A1AA"
-                    />
-                  </View>
-                  <View style={styles.nextPreviewBox}>
-                    <Text style={styles.nextPreviewLbl}>推算下次续费</Text>
-                    <Text style={styles.nextPreviewDate}>{previewNext.nextDateStr}</Text>
-                    <Text style={styles.nextPreviewRem}>还有 {previewNext.daysRemaining} 天</Text>
-                  </View>
-                </View>
-
-                {/* Remind Days Before */}
-                <Text style={styles.fieldLabel}>续费前几天锁屏提醒我？</Text>
-                <View style={styles.chipWrapGrid}>
-                  {REMIND_OPTIONS.map((d) => {
-                    const active = remindDays === d;
-                    return (
-                      <SpringPressable
-                        key={d}
-                        style={[styles.optionPill, active && styles.optionPillDark]}
-                        onPress={() => setRemindDays(d)}
-                      >
-                        <Text style={[styles.optionPillTxt, active && { color: '#FFFFFF' }]}>
-                          提前 {d} 天
-                        </Text>
-                      </SpringPressable>
-                    );
-                  })}
-                </View>
-              </View>
-            </ScrollView>
-
-            <SpringPressable style={styles.saveMainBtn} onPress={handleSave}>
-              <Ionicons name="cloud-upload-outline" size={18} color="#FFFFFF" />
-              <Text style={styles.saveMainBtnTxt}>保存并同步至 iCloud</Text>
-            </SpringPressable>
-          </Animated.View>
-        </KeyboardAvoidingView>
-      </Modal>
+          {/* Remind Days Before */}
+          <Text style={styles.fieldLabel}>续费前几天锁屏提醒我？</Text>
+          <View style={styles.chipWrapGrid}>
+            {REMIND_OPTIONS.map((d) => {
+              const active = remindDays === d;
+              return (
+                <SpringPressable
+                  key={d}
+                  style={[styles.optionPill, active && styles.optionPillDark]}
+                  onPress={() => setRemindDays(d)}
+                >
+                  <Text style={[styles.optionPillTxt, active && { color: '#FFFFFF' }]}>
+                    提前 {d} 天
+                  </Text>
+                </SpringPressable>
+              );
+            })}
+          </View>
+        </View>
+      </KeyboardAwareSheet>
     </View>
   );
 };

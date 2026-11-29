@@ -1,4 +1,4 @@
-export const APP_VERSION = '1.9.0';
+export const APP_VERSION = '1.10.0';
 
 export interface ChangelogEntry {
   version: string;
@@ -8,6 +8,18 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG_HISTORY: ChangelogEntry[] = [
+  {
+    version: '1.10.0',
+    date: '2026-11-29',
+    title: '新增跑步汇总与点亮城市地图日记 · 修复键盘遮挡与小白条沉浸',
+    changes: [
+      '底栏重排：将「待办 + 语音速记」融合为一页，新增专属「🏃 跑步」汇总栏',
+      'Sigma 风格生涯跑量看板：含「本周运动」柱状图、「月度回顾」日历热力矩阵与历月跑步汇总切换',
+      '新增「地图日记 · 已跑过地区」：暗色地图自动点亮跑过的城市路线气泡与城市邮戳纪念卡',
+      '订阅管家新增日区「日元 (JP¥)」币种折算；每日 AI 免费调用上限提升至 30 次',
+      '全局封装 KeyboardAwareSheet 彻底解决输入法遮挡输入框，并完成全场景底部小白条沉浸适配',
+    ],
+  },
   {
     version: '1.9.0',
     date: '2026-11-28',

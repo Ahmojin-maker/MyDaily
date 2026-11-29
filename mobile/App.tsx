@@ -2,9 +2,6 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
-  Keyboard,
-  KeyboardAvoidingView,
-  Modal,
   Platform,
   Pressable,
   RefreshControl,
@@ -15,6 +12,7 @@ import {
   View,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
+import * as SystemUI from 'expo-system-ui';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import {
   GlassContainer,
@@ -28,7 +26,6 @@ import Animated, {
   FadeIn,
   FadeInDown,
   LinearTransition,
-  SlideInDown,
   useAnimatedStyle,
   useSharedValue,
   withSpring,
@@ -39,6 +36,7 @@ import type {
   AppleReminderItem,
   DailyBriefData,
   GarminDailyData,
+  GarminRunningHubData,
   SubscriptionItem,
   VoiceActionItem,
   VoiceNoteItem,
@@ -46,6 +44,7 @@ import type {
 import {
   fetchDailyBrief,
   fetchGarminDaily,
+  fetchGarminRunningHub,
   fetchVoiceNotes,
 } from './src/services/api';
 import {
@@ -55,7 +54,9 @@ import {
 } from './src/services/appleSync';
 import { HealthBentoRow } from './src/components/HealthBentoRow';
 import { HealthDetailView } from './src/components/HealthDetailView';
+import { KeyboardAwareSheet } from './src/components/KeyboardAwareSheet';
 import { OvernightStatusCard } from './src/components/OvernightStatusCard';
+import { RunningHubView } from './src/components/RunningHubView';
 import { VoiceMemoSection } from './src/components/VoiceMemoSection';
 import { SettingsModal } from './src/components/SettingsModal';
 import { LiquidGlassTabBar, type NavTabKey } from './src/components/LiquidGlassTabBar';
@@ -67,6 +68,8 @@ import {
   computeNextBilling,
   loadAndSyncSubscriptions,
 } from './src/services/subscriptionSync';
+
+SystemUI.setBackgroundColorAsync('#F5F4F0').catch(() => {});
 
 const LAYOUT_SPRING = LinearTransition.springify().damping(22).stiffness(260);
 const ENTER_SPRING = (delayMs = 0) =>
@@ -84,8 +87,11 @@ function formatDateOffset(offsetDays: number): string {
 function DashboardScreen() {
   const [dayOffset, setDayOffset] = useState<0 | -1>(0);
   const [activeTab, setActiveTab] = useState<NavTabKey>('today');
+  const [todoSubMode, setTodoSubMode] = useState<'all' | 'reminders' | 'voice'>('all');
 
   const [health, setHealth] = useState<GarminDailyData | null>(null);
+  const [runningHub, setRunningHub] = useState<GarminRunningHubData | null>(null);
+  const [runningHubLoading, setRunningHubLoading] = useState<boolean>(true);
   const [events, setEvents] = useState<AppleEventItem[]>([]);
   const [reminders, setReminders] = useState<AppleReminderItem[]>([]);
   const [subscriptions, setSubscriptions] = useState<SubscriptionItem[]>([]);
@@ -129,6 +135,12 @@ function DashboardScreen() {
     async (forceRefresh = false) => {
       try {
         if (!forceRefresh) setLoading(true);
+        setRunningHubLoading(true);
+        fetchGarminRunningHub(forceRefresh)
+          .then((r) => {
+            if (r.data) setRunningHub(r.data);
+          })
+          .finally(() => setRunningHubLoading(false));
 
         const [appleRes, garminRes, vNotes, subRes] = await Promise.all([
           syncAppleCalendarAndReminders(dateStr),
@@ -636,7 +648,10 @@ function DashboardScreen() {
                         style={styles.timeBlockCard}
                         scaleDown={0.98}
                         onPress={() => {
-                          if (b.kind === 'voice') setActiveTab('voice');
+                          if (b.kind === 'voice') {
+                            setActiveTab('todos');
+                            setTodoSubMode('voice');
+                          }
                           if (b.kind === 'workout' && b.workoutId) {
                             setSelectedWorkoutId(b.workoutId);
                           } else if (b.kind === 'workout') {
@@ -686,11 +701,12 @@ function DashboardScreen() {
             layout={LAYOUT_SPRING}
             style={{ gap: 12 }}
           >
+            {/* Merged Todos & Voice Memos Header + Sub-Filter */}
             <View style={styles.todosHeaderCard}>
               <View style={{ flex: 1 }}>
-                <Text style={styles.sectionTitle}>苹果提醒事项</Text>
+                <Text style={styles.sectionTitle}>待办与语音速记</Text>
                 <Text style={styles.updatedTimeTxt}>
-                  未完成 {incompleteCount} 项 · 勾选后实时同步回系统提醒事项
+                  待办未完 {incompleteCount} 项 · 今日速记 {voiceNotes.length} 条
                 </Text>
               </View>
               <SpringPressable
@@ -698,46 +714,116 @@ function DashboardScreen() {
                 onPress={() => setAddTodoOpen(true)}
               >
                 <Ionicons name="add" size={18} color="#FFFFFF" />
-                <Text style={styles.newTodoPillTxt}>新建</Text>
+                <Text style={styles.newTodoPillTxt}>新建待办</Text>
               </SpringPressable>
             </View>
 
-            {reminders.length === 0 ? (
-              <View style={styles.emptyTimelineCard}>
-                <Text style={styles.emptyTimelineTxt}>没有待办事项，享受轻松的一天吧！</Text>
-              </View>
-            ) : (
-              reminders.map((rem) => (
-                <Animated.View key={rem.id} layout={LAYOUT_SPRING}>
+            <View style={styles.todoSegmentBar}>
+              {(
+                [
+                  { key: 'all', label: '全部融合' },
+                  { key: 'reminders', label: `提醒待办 (${incompleteCount})` },
+                  { key: 'voice', label: `语音速记 (${voiceNotes.length})` },
+                ] as const
+              ).map((seg) => {
+                const active = todoSubMode === seg.key;
+                return (
                   <SpringPressable
-                    style={styles.todoCard}
-                    scaleDown={0.98}
-                    onPress={() => handleToggleReminder(rem)}
+                    key={seg.key}
+                    style={[
+                      styles.todoSegmentBtn,
+                      active && styles.todoSegmentBtnActive,
+                    ]}
+                    scaleDown={0.97}
+                    onPress={() => {
+                      Haptics.selectionAsync().catch(() => {});
+                      setTodoSubMode(seg.key);
+                    }}
                   >
-                    <Ionicons
-                      name={rem.completed ? 'checkmark-circle' : 'ellipse-outline'}
-                      size={23}
-                      color={rem.completed ? '#10B981' : '#71717A'}
-                    />
-                    <View style={{ flex: 1 }}>
-                      <Text
-                        style={[
-                          styles.todoCardTitle,
-                          rem.completed && styles.completedStrike,
-                        ]}
-                      >
-                        {rem.title}
-                      </Text>
-                      <Text style={styles.todoCardMeta}>
-                        {[rem.list_title, rem.due_date ? `截止 ${rem.due_date}` : null, rem.notes]
-                          .filter(Boolean)
-                          .join(' · ') || '提醒事项'}
-                      </Text>
-                    </View>
+                    <Text
+                      style={[
+                        styles.todoSegmentTxt,
+                        active && styles.todoSegmentTxtActive,
+                      ]}
+                    >
+                      {seg.label}
+                    </Text>
                   </SpringPressable>
-                </Animated.View>
-              ))
+                );
+              })}
+            </View>
+
+            {/* Reminders Section */}
+            {(todoSubMode === 'all' || todoSubMode === 'reminders') && (
+              <View style={{ gap: 10 }}>
+                {reminders.length === 0 ? (
+                  <View style={styles.emptyTimelineCard}>
+                    <Text style={styles.emptyTimelineTxt}>
+                      没有待办事项，点击右上角「新建待办」或录一段语音自动提取吧！
+                    </Text>
+                  </View>
+                ) : (
+                  reminders.map((rem) => (
+                    <Animated.View key={rem.id} layout={LAYOUT_SPRING}>
+                      <SpringPressable
+                        style={styles.todoCard}
+                        scaleDown={0.98}
+                        onPress={() => handleToggleReminder(rem)}
+                      >
+                        <Ionicons
+                          name={rem.completed ? 'checkmark-circle' : 'ellipse-outline'}
+                          size={23}
+                          color={rem.completed ? '#10B981' : '#71717A'}
+                        />
+                        <View style={{ flex: 1 }}>
+                          <Text
+                            style={[
+                              styles.todoCardTitle,
+                              rem.completed && styles.completedStrike,
+                            ]}
+                          >
+                            {rem.title}
+                          </Text>
+                          <Text style={styles.todoCardMeta}>
+                            {[
+                              rem.list_title,
+                              rem.due_date ? `截止 ${rem.due_date}` : null,
+                              rem.notes,
+                            ]
+                              .filter(Boolean)
+                              .join(' · ') || '提醒事项'}
+                          </Text>
+                        </View>
+                      </SpringPressable>
+                    </Animated.View>
+                  ))
+                )}
+              </View>
             )}
+
+            {/* Voice Memo Section (Merged into Todos Page) */}
+            {(todoSubMode === 'all' || todoSubMode === 'voice') && (
+              <VoiceMemoSection
+                dateStr={dateStr}
+                notes={voiceNotes}
+                onNotesChanged={async () => {
+                  const v = await fetchVoiceNotes(dateStr);
+                  setVoiceNotes(v);
+                }}
+                onAddActionToReminders={handleAddVoiceAction}
+              />
+            )}
+          </Animated.View>
+        )}
+
+        {activeTab === 'run' && (
+          <Animated.View key="run-hub" entering={ENTER_SPRING(0)} layout={LAYOUT_SPRING}>
+            <RunningHubView
+              hub={runningHub}
+              loading={runningHubLoading}
+              onOpenWorkoutDetail={(id) => setSelectedWorkoutId(id)}
+              onRefresh={handlePullRefresh}
+            />
           </Animated.View>
         )}
 
@@ -750,20 +836,6 @@ function DashboardScreen() {
                 setSubscriptions(next);
                 if (synced !== undefined) setIcloudSubSynced(synced);
               }}
-            />
-          </Animated.View>
-        )}
-
-        {activeTab === 'voice' && (
-          <Animated.View key={`voice-${dateStr}`} entering={ENTER_SPRING(0)} layout={LAYOUT_SPRING}>
-            <VoiceMemoSection
-              dateStr={dateStr}
-              notes={voiceNotes}
-              onNotesChanged={async () => {
-                const v = await fetchVoiceNotes(dateStr);
-                setVoiceNotes(v);
-              }}
-              onAddActionToReminders={handleAddVoiceAction}
             />
           </Animated.View>
         )}
@@ -788,68 +860,52 @@ function DashboardScreen() {
         dueSubsCount={upcomingAlertSubs.length}
       />
 
-      {/* Quick Add Apple Reminder Modal (Fade Backdrop + iOS Spring Sheet) */}
-      <Modal
+      {/* Quick Add Apple Reminder Modal (Keyboard-Aware Immersive Sheet) */}
+      <KeyboardAwareSheet
         visible={addTodoOpen}
-        animationType="fade"
-        transparent
-        onRequestClose={() => setAddTodoOpen(false)}
-      >
-        <KeyboardAvoidingView
-          style={styles.modalBackdrop}
-          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        >
-          <Pressable
-            style={StyleSheet.absoluteFill}
-            onPress={() => {
-              Keyboard.dismiss();
-              setAddTodoOpen(false);
-            }}
-          />
-          <Animated.View
-            entering={SlideInDown.springify().damping(24).stiffness(280)}
-            style={styles.modalSheet}
-          >
-            <View style={styles.sheetGrabber} />
-            <View style={styles.cardHeaderRow}>
-              <Text style={styles.sectionTitle}>新建苹果提醒事项</Text>
-              <SpringPressable onPress={() => setAddTodoOpen(false)}>
-                <Ionicons name="close-circle" size={26} color="#A1A1AA" />
-              </SpringPressable>
-            </View>
-            <TextInput
-              style={styles.modalInput}
-              placeholder="要做什么？（如：下午三点给客户发方案）"
-              placeholderTextColor="#A1A1AA"
-              value={newTodoTitle}
-              onChangeText={setNewTodoTitle}
-              returnKeyType="next"
-              autoFocus
-            />
-            <TextInput
-              style={styles.modalInput}
-              placeholder="提醒时间（选填，格式如 15:30）"
-              placeholderTextColor="#A1A1AA"
-              value={newTodoTime}
-              onChangeText={setNewTodoTime}
-              keyboardType="numbers-and-punctuation"
-              returnKeyType="next"
-            />
-            <TextInput
-              style={styles.modalInput}
-              placeholder="备注说明（选填）"
-              placeholderTextColor="#A1A1AA"
-              value={newTodoNotes}
-              onChangeText={setNewTodoNotes}
-              returnKeyType="done"
-              onSubmitEditing={handleCreateReminder}
-            />
-            <SpringPressable style={styles.modalSaveBtn} onPress={handleCreateReminder}>
-              <Text style={styles.modalSaveTxt}>添加到 iPhone 提醒事项</Text>
+        onClose={() => setAddTodoOpen(false)}
+        header={
+          <View style={styles.cardHeaderRow}>
+            <Text style={styles.sectionTitle}>新建苹果提醒事项</Text>
+            <SpringPressable onPress={() => setAddTodoOpen(false)}>
+              <Ionicons name="close-circle" size={26} color="#A1A1AA" />
             </SpringPressable>
-          </Animated.View>
-        </KeyboardAvoidingView>
-      </Modal>
+          </View>
+        }
+        footer={
+          <SpringPressable style={styles.modalSaveBtn} onPress={handleCreateReminder}>
+            <Text style={styles.modalSaveTxt}>添加到 iPhone 提醒事项</Text>
+          </SpringPressable>
+        }
+      >
+        <TextInput
+          style={styles.modalInput}
+          placeholder="要做什么？（如：下午三点给客户发方案）"
+          placeholderTextColor="#A1A1AA"
+          value={newTodoTitle}
+          onChangeText={setNewTodoTitle}
+          returnKeyType="next"
+          autoFocus
+        />
+        <TextInput
+          style={styles.modalInput}
+          placeholder="提醒时间（选填，格式如 15:30）"
+          placeholderTextColor="#A1A1AA"
+          value={newTodoTime}
+          onChangeText={setNewTodoTime}
+          keyboardType="numbers-and-punctuation"
+          returnKeyType="next"
+        />
+        <TextInput
+          style={styles.modalInput}
+          placeholder="备注说明（选填）"
+          placeholderTextColor="#A1A1AA"
+          value={newTodoNotes}
+          onChangeText={setNewTodoNotes}
+          returnKeyType="done"
+          onSubmitEditing={handleCreateReminder}
+        />
+      </KeyboardAwareSheet>
 
       {/* Settings Modal */}
       <SettingsModal
@@ -869,13 +925,17 @@ function DashboardScreen() {
 
 export default function App() {
   return (
-    <SafeAreaProvider>
+    <SafeAreaProvider style={styles.rootProvider}>
       <DashboardScreen />
     </SafeAreaProvider>
   );
 }
 
 const styles = StyleSheet.create({
+  rootProvider: {
+    flex: 1,
+    backgroundColor: '#F5F4F0',
+  },
   safeArea: {
     flex: 1,
     backgroundColor: '#F5F4F0',
@@ -1143,6 +1203,35 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 10,
+  },
+  todoSegmentBar: {
+    flexDirection: 'row',
+    backgroundColor: '#EBEAE4',
+    borderRadius: 14,
+    padding: 3.5,
+    gap: 4,
+  },
+  todoSegmentBtn: {
+    flex: 1,
+    paddingVertical: 7.5,
+    borderRadius: 11,
+    alignItems: 'center',
+  },
+  todoSegmentBtnActive: {
+    backgroundColor: '#FFFFFF',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.06,
+    shadowRadius: 3,
+  },
+  todoSegmentTxt: {
+    fontSize: 12.5,
+    fontWeight: '600',
+    color: '#71717A',
+  },
+  todoSegmentTxtActive: {
+    color: '#18181B',
+    fontWeight: '700',
   },
   newTodoPill: {
     backgroundColor: '#1E222B',

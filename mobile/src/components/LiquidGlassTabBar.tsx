@@ -23,7 +23,7 @@ import Animated, {
   withSpring,
 } from 'react-native-reanimated';
 
-export type NavTabKey = 'today' | 'todos' | 'subs' | 'voice' | 'health';
+export type NavTabKey = 'today' | 'todos' | 'run' | 'subs' | 'health';
 
 interface TabConfig {
   key: NavTabKey;
@@ -128,6 +128,14 @@ export const LiquidGlassTabBar: React.FC<Props> = ({
       activeIcon: 'checkbox',
       inactiveIcon: 'checkbox-outline',
       badgeCount: incompleteCount,
+      activeTint: '#4F46E5',
+    },
+    {
+      key: 'run',
+      label: '跑步',
+      activeIcon: 'footsteps',
+      inactiveIcon: 'footsteps-outline',
+      activeTint: '#059669',
     },
     {
       key: 'subs',
@@ -136,13 +144,6 @@ export const LiquidGlassTabBar: React.FC<Props> = ({
       inactiveIcon: 'card-outline',
       badgeCount: dueSubsCount,
       activeTint: '#0284C7',
-    },
-    {
-      key: 'voice',
-      label: '速记',
-      activeIcon: 'mic',
-      inactiveIcon: 'mic-outline',
-      activeTint: '#4F46E5',
     },
     {
       key: 'health',

@@ -8,7 +8,7 @@ import {
   Text,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import Svg, { Defs, Line, LinearGradient as SvgGrad, Path, Stop, Text as SvgText } from 'react-native-svg';
 import type { GarminWorkoutDetail } from '../types';
@@ -174,6 +174,7 @@ const SvgCurveCard: React.FC<{
 };
 
 export const WorkoutDetailModal: React.FC<Props> = ({ activityId, onClose }) => {
+  const insets = useSafeAreaInsets();
   const [detail, setDetail] = useState<GarminWorkoutDetail | null>(null);
   const [loading, setLoading] = useState<boolean>(false);
   const [err, setErr] = useState<string | null>(null);
@@ -220,9 +221,11 @@ export const WorkoutDetailModal: React.FC<Props> = ({ activityId, onClose }) => 
       visible={!!activityId}
       animationType="slide"
       presentationStyle={Platform.OS === 'ios' ? 'pageSheet' : 'fullScreen'}
+      statusBarTranslucent={Platform.OS !== 'ios'}
+      navigationBarTranslucent
       onRequestClose={onClose}
     >
-      <SafeAreaView style={styles.root} edges={['top', 'bottom']}>
+      <SafeAreaView style={styles.root} edges={['top']}>
         {/* Top Navigation Header */}
         <View style={styles.topHeader}>
           <View style={{ flex: 1 }}>
@@ -259,7 +262,10 @@ export const WorkoutDetailModal: React.FC<Props> = ({ activityId, onClose }) => 
         {!loading && detail && ov && (
           <ScrollView
             style={styles.scroll}
-            contentContainerStyle={styles.scrollContent}
+            contentContainerStyle={[
+              styles.scrollContent,
+              { paddingBottom: Math.max(insets.bottom, 16) + 28 },
+            ]}
             showsVerticalScrollIndicator={false}
           >
             {/* 1. GPS Route Map */}

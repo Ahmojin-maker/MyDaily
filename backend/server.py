@@ -21,6 +21,7 @@ from garmin_service import (
     ENV_PATH,
     create_garmin_client,
     fetch_daily_health,
+    fetch_running_hub,
     fetch_workout_detail,
     log_hydration_to_garmin,
     log_weight_to_garmin,
@@ -35,7 +36,7 @@ VOICE_DIR = DATA_DIR / "voice_notes"
 for d in (GARMIN_CACHE_DIR, BRIEF_CACHE_DIR, VOICE_DIR):
     d.mkdir(parents=True, exist_ok=True)
 
-app = FastAPI(title="MyDaily Personal Backend", version="1.9.0")
+app = FastAPI(title="MyDaily Personal Backend", version="1.10.0")
 
 app.add_middleware(
     CORSMiddleware,
@@ -126,13 +127,28 @@ def ping(request: Request) -> dict[str, Any]:
     return {
         "ok": True,
         "service": "MyDaily Backend",
-        "version": "1.9.0",
+        "version": "1.10.0",
         "auth_required": bool(expected),
         "token_valid": token_ok,
         "server_time": datetime.now(CN_TZ).strftime("%Y-%m-%d %H:%M:%S"),
         "gemini_configured": bool(get_gemini_key()),
         "ai_quota": get_quota_status(),
     }
+
+
+@app.get("/api/garmin/running-hub")
+def get_garmin_running_hub(
+    refresh: bool = Query(default=False, description="Force incremental sync from Garmin"),
+) -> dict[str, Any]:
+    try:
+        client = _get_client(force_reconnect=False)
+        return fetch_running_hub(client, force_refresh=refresh)
+    except Exception:
+        try:
+            client = _get_client(force_reconnect=True)
+            return fetch_running_hub(client, force_refresh=refresh)
+        except Exception as exc:
+            raise HTTPException(status_code=502, detail=f"获取佳明跑步汇总失败: {exc}") from exc
 
 
 @app.get("/api/garmin/activity/{activity_id}")

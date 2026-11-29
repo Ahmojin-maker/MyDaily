@@ -28,9 +28,9 @@ def get_gemini_model() -> str:
 def get_daily_limit() -> int:
     load_dotenv(ENV_PATH, override=True)
     try:
-        return max(1, int(os.getenv("GEMINI_DAILY_LIMIT") or "15"))
+        return max(1, int(os.getenv("GEMINI_DAILY_LIMIT") or "30"))
     except ValueError:
-        return 15
+        return 30
 
 
 def get_quota_status() -> dict[str, Any]:

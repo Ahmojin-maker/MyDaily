@@ -1,8 +1,11 @@
 from __future__ import annotations
 
+import calendar
 import json
 import math
 import os
+import re
+import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, date, timezone, timedelta
 from pathlib import Path
@@ -21,6 +24,7 @@ ENV_PATH = BASE_DIR / ".env"
 TOKEN_DIR = BASE_DIR / ".garmin_tokens"
 ACT_DETAIL_CACHE_DIR = BASE_DIR / "data" / "activity_detail_cache"
 ACT_FULL_CACHE_DIR = BASE_DIR / "data" / "activity_full_cache"
+ALL_ACTS_CACHE_FILE = BASE_DIR / "data" / "all_activities_cache.json"
 
 CN_TZ = timezone(timedelta(hours=8))
 
@@ -237,9 +241,13 @@ def _parse_workout(act: dict[str, Any], enrichment: dict[str, Any] | None = None
 
     category_map = {
         "running": "跑步",
+        "street_running": "街道路跑",
         "treadmill_running": "跑步机",
         "trail_running": "越野跑",
         "track_running": "场地跑",
+        "indoor_running": "室内跑",
+        "virtual_run": "虚拟跑",
+        "ultra_run": "超级马拉松",
         "strength_training": "力量训练",
         "indoor_cardio": "室内有氧",
         "cardio": "有氧健身",
@@ -1045,4 +1053,492 @@ def fetch_daily_health(client: Garmin, target_date: str | None = None) -> dict[s
         "today_workouts": today_workouts,
         "recent_workouts": parsed_recent[:8],
         "warnings": warnings,
+    }
+
+
+_COMPACT_ACT_KEYS = (
+    "activityId",
+    "activityName",
+    "activityType",
+    "startTimeLocal",
+    "distance",
+    "duration",
+    "movingDuration",
+    "calories",
+    "averageHR",
+    "maxHR",
+    "aerobicTrainingEffect",
+    "activityTrainingLoad",
+    "vO2MaxValue",
+    "locationName",
+    "startLatitude",
+    "startLongitude",
+    "endLatitude",
+    "endLongitude",
+    "ownerFullName",
+    "elevationGain",
+)
+
+
+def _compact_act(raw: dict[str, Any]) -> dict[str, Any]:
+    return {k: raw.get(k) for k in _COMPACT_ACT_KEYS if k in raw}
+
+
+def _sync_all_activities_cached(client: Garmin, force_refresh: bool = False) -> list[dict[str, Any]]:
+    """Incrementally sync and cache all historical Garmin activities on disk."""
+    ALL_ACTS_CACHE_FILE.parent.mkdir(parents=True, exist_ok=True)
+    cached_list: list[dict[str, Any]] = []
+    updated_at = 0.0
+
+    if ALL_ACTS_CACHE_FILE.exists():
+        try:
+            payload = json.loads(ALL_ACTS_CACHE_FILE.read_text(encoding="utf-8"))
+            cached_list = payload.get("activities") or []
+            updated_at = float(payload.get("updated_at") or 0.0)
+        except Exception:
+            cached_list = []
+
+    if cached_list and not force_refresh and (time.time() - updated_at < 600):
+        return cached_list
+
+    by_id: dict[str, dict[str, Any]] = {}
+    for item in cached_list:
+        aid = str(item.get("activityId") or "")
+        if aid:
+            by_id[aid] = item
+
+    if not by_id:
+        # Initial full backfill across entire Garmin history
+        offset = 0
+        page_size = 100
+        while offset < 4000:
+            batch, err = _safe_call("all_activities_init", client.get_activities, offset, page_size)
+            if err or not isinstance(batch, list) or not batch:
+                break
+            for raw in batch:
+                if isinstance(raw, dict) and raw.get("activityId"):
+                    by_id[str(raw["activityId"])] = _compact_act(raw)
+            if len(batch) < page_size:
+                break
+            offset += page_size
+    else:
+        # Incremental sync: fetch newest pages until overlapping with known history
+        offset = 0
+        page_size = 50
+        while offset < 500:
+            batch, err = _safe_call("all_activities_inc", client.get_activities, offset, page_size)
+            if err or not isinstance(batch, list) or not batch:
+                break
+            new_in_page = 0
+            for raw in batch:
+                if not isinstance(raw, dict) or not raw.get("activityId"):
+                    continue
+                aid = str(raw["activityId"])
+                if aid not in by_id:
+                    new_in_page += 1
+                # Always refresh recent records so renamed activities (e.g. Marathon titles) update
+                by_id[aid] = _compact_act(raw)
+            if new_in_page < len(batch) or len(batch) < page_size:
+                break
+            offset += page_size
+
+    merged = sorted(
+        by_id.values(),
+        key=lambda x: str(x.get("startTimeLocal") or ""),
+        reverse=True,
+    )
+    try:
+        ALL_ACTS_CACHE_FILE.write_text(
+            json.dumps({"updated_at": time.time(), "activities": merged}, ensure_ascii=False),
+            encoding="utf-8",
+        )
+    except Exception:
+        pass
+    return merged
+
+
+_HK_NAMES = {
+    "香港",
+    "香港特別行政區",
+    "香港特别行政区",
+    "九龍",
+    "九龙",
+    "香港島",
+    "香港岛",
+    "Hong Kong",
+    "中西區",
+    "灣仔區",
+    "東區",
+    "南區",
+    "油尖旺區",
+    "深水埗區",
+    "九龍城區",
+    "黃大仙區",
+    "觀塘區",
+    "葵青區",
+    "荃灣區",
+    "沙田區",
+    "大埔區",
+    "西貢區",
+    "離島區",
+}
+
+_HK_BORDER_DISTRICTS = {"新界", "元朗區", "元朗", "北區", "北区", "屯門區", "屯門", "屯门"}
+_MACAU_NAMES = {"澳門", "澳门", "澳門特別行政區", "澳门特别行政区", "Macau", "Macao", "嘉模堂區", "花地瑪堂區", "大堂區", "聖安多尼堂區", "風順堂區", "路氹填海區"}
+
+_CITY_COORDS_FALLBACK = [
+    ("深圳市", 22.5431, 114.0579, 0.48),
+    ("广州市", 23.1291, 113.2644, 0.55),
+    ("东莞市", 23.0207, 113.7518, 0.38),
+    ("佛山市", 23.0215, 113.1214, 0.42),
+    ("肇庆市", 23.0472, 112.4651, 0.55),
+    ("珠海市", 22.2710, 113.5767, 0.35),
+    ("惠州市", 23.1115, 114.4162, 0.50),
+    ("中山市", 22.5176, 113.3928, 0.32),
+    ("衢州市", 28.9701, 118.8595, 0.65),
+    ("湖州市", 30.8943, 120.0868, 0.55),
+    ("杭州市", 30.2741, 120.1551, 0.60),
+    ("上海市", 31.2304, 121.4737, 0.60),
+    ("北京市", 39.9042, 116.4074, 0.65),
+    ("成都市", 30.5728, 104.0668, 0.60),
+    ("武汉市", 30.5928, 114.3055, 0.60),
+    ("南京市", 32.0603, 118.7969, 0.55),
+    ("苏州市", 31.2990, 120.5853, 0.50),
+    ("厦门市", 24.4798, 118.0894, 0.38),
+    ("长沙市", 28.2282, 112.9388, 0.55),
+]
+
+
+def _resolve_run_city(act: dict[str, Any]) -> tuple[str | None, str | None, float | None, float | None]:
+    """Return (city_name, country_name, wgs_lat, wgs_lon) for an outdoor GPS run."""
+    lat_raw = act.get("startLatitude")
+    lon_raw = act.get("startLongitude")
+    if lat_raw is None or lon_raw is None:
+        return None, None, None, None
+    try:
+        lat = float(lat_raw)
+        lon = float(lon_raw)
+    except (TypeError, ValueError):
+        return None, None, None, None
+
+    if abs(lat) < 0.1 and abs(lon) < 0.1:
+        return None, None, None, None
+
+    # Country detection
+    if 73.5 <= lon <= 135.1 and 18.0 <= lat <= 53.6:
+        country = "中国"
+    elif 129.0 <= lon <= 146.0 and 24.0 <= lat <= 46.0:
+        country = "日本"
+    elif 103.5 <= lon <= 104.1 and 1.15 <= lat <= 1.50:
+        country = "新加坡"
+    elif 126.0 <= lon <= 130.0 and 33.0 <= lat <= 39.0:
+        country = "韩国"
+    else:
+        country = "海外"
+
+    raw_loc = str(act.get("locationName") or "").strip()
+    act_name = str(act.get("activityName") or "").strip()
+
+    if raw_loc in _MACAU_NAMES:
+        return "澳门", "中国", lat, lon
+
+    if raw_loc in _HK_BORDER_DISTRICTS:
+        # Shenzhen Bay / Shekou border runs sometimes get tagged New Territories while activityName is 深圳市
+        if "深圳市" in act_name or (lat >= 22.495 and 113.88 <= lon <= 114.07):
+            return "深圳市", "中国", lat, lon
+        return "香港", "中国", lat, lon
+
+    if raw_loc in _HK_NAMES:
+        return "香港", "中国", lat, lon
+
+    city_prefix_match = re.match(r"^([\u4e00-\u9fa5]{2,5}市)", act_name)
+    if city_prefix_match and (not raw_loc or raw_loc.endswith(("区", "县", "區", "縣"))):
+        return city_prefix_match.group(1), country, lat, lon
+
+    if raw_loc.endswith("市") and len(raw_loc) >= 3:
+        return raw_loc, country, lat, lon
+
+    # Nearest prefecture city fallback when locationName is missing or district-level
+    best_city = None
+    best_dist = 999.0
+    for c_name, c_lat, c_lon, radius_deg in _CITY_COORDS_FALLBACK:
+        d = math.hypot(lat - c_lat, lon - c_lon)
+        if d <= radius_deg and d < best_dist:
+            best_dist = d
+            best_city = c_name
+    if best_city:
+        return best_city, country, lat, lon
+
+    if raw_loc:
+        return raw_loc, country, lat, lon
+
+    if city_prefix_match:
+        return city_prefix_match.group(1), country, lat, lon
+
+    return "未知城市", country, lat, lon
+
+
+def fetch_running_hub(client: Garmin, force_refresh: bool = False) -> dict[str, Any]:
+    """Aggregate lifetime, weekly, monthly running stats and unlocked city footprint diary."""
+    all_acts = _sync_all_activities_cached(client, force_refresh=force_refresh)
+    today = datetime.now(CN_TZ).date()
+    cur_month_key = today.strftime("%Y-%m")
+
+    # Monday..Sunday of current week
+    week_start = today - timedelta(days=today.weekday())
+    week_end = week_start + timedelta(days=6)
+    week_labels = ["一", "二", "三", "四", "五", "六", "日"]
+    week_days_map: dict[str, dict[str, Any]] = {}
+    for i in range(7):
+        d_obj = week_start + timedelta(days=i)
+        d_str = d_obj.isoformat()
+        week_days_map[d_str] = {
+            "label": week_labels[i],
+            "date": d_str,
+            "km": 0.0,
+            "runs_count": 0,
+            "is_today": d_obj == today,
+        }
+
+    runner_name = ""
+    for a in all_acts[:10]:
+        if a.get("ownerFullName"):
+            runner_name = str(a["ownerFullName"]).strip()
+            break
+    if not runner_name and hasattr(client, "get_full_name"):
+        runner_name = str(client.get_full_name() or "").strip()
+    if not runner_name:
+        runner_name = "跑者"
+
+    total_dist_m = 0.0
+    total_dur_s = 0.0
+    total_runs = 0
+    gps_runs_count = 0
+    years_seen: set[int] = set()
+
+    months_bucket: dict[str, dict[str, Any]] = {}
+    cities_bucket: dict[str, dict[str, Any]] = {}
+
+    def _ensure_month(m_key: str) -> dict[str, Any]:
+        if m_key not in months_bucket:
+            yr, mo = map(int, m_key.split("-"))
+            first_wd, days_cnt = calendar.monthrange(yr, mo)
+            months_bucket[m_key] = {
+                "month": m_key,
+                "year": yr,
+                "month_num": mo,
+                "first_weekday": first_wd,  # 0 = Mon .. 6 = Sun
+                "days_in_month": days_cnt,
+                "dist_m": 0.0,
+                "dur_s": 0.0,
+                "calories": 0.0,
+                "longest_km": 0.0,
+                "daily_map": {},
+                "runs": [],
+            }
+        return months_bucket[m_key]
+
+    _ensure_month(cur_month_key)
+
+    for act in all_acts:
+        t_key = str((act.get("activityType") or {}).get("typeKey") or "").lower()
+        if "run" not in t_key:
+            continue
+
+        start_local = str(act.get("startTimeLocal") or "")
+        if len(start_local) < 10:
+            continue
+        date_str = start_local[:10]
+        month_key = start_local[:7]
+        try:
+            yr_int = int(date_str[:4])
+            day_int = int(date_str[8:10])
+        except ValueError:
+            continue
+
+        dist_m = float(act.get("distance") or 0.0)
+        dur_s = float(act.get("duration") or 0.0)
+        if dist_m < 50 and dur_s < 30:
+            continue
+
+        dist_km = round(dist_m / 1000.0, 2)
+        total_dist_m += dist_m
+        total_dur_s += dur_s
+        total_runs += 1
+        years_seen.add(yr_int)
+
+        city_name, country_name, wgs_lat, wgs_lon = _resolve_run_city(act)
+
+        parsed = _parse_workout(act)
+        parsed["city"] = city_name
+        parsed["distance_km"] = dist_km
+
+        # Weekly aggregation
+        if date_str in week_days_map:
+            week_days_map[date_str]["km"] = round(week_days_map[date_str]["km"] + dist_km, 2)
+            week_days_map[date_str]["runs_count"] += 1
+
+        # Monthly aggregation
+        mb = _ensure_month(month_key)
+        mb["dist_m"] += dist_m
+        mb["dur_s"] += dur_s
+        mb["calories"] += float(act.get("calories") or 0.0)
+        if dist_km > mb["longest_km"]:
+            mb["longest_km"] = dist_km
+        day_key = str(day_int)
+        prev_day = mb["daily_map"].get(day_key) or {"km": 0.0, "count": 0}
+        mb["daily_map"][day_key] = {
+            "km": round(prev_day["km"] + dist_km, 2),
+            "count": prev_day["count"] + 1,
+        }
+        mb["runs"].append(parsed)
+
+        # City Footprint aggregation (outdoor GPS runs)
+        if city_name and wgs_lat is not None and wgs_lon is not None:
+            gps_runs_count += 1
+            if city_name not in cities_bucket:
+                cities_bucket[city_name] = {
+                    "city": city_name,
+                    "country": country_name or "中国",
+                    "runs_count": 0,
+                    "dist_m": 0.0,
+                    "longest_km": 0.0,
+                    "first_date": date_str,
+                    "latest_date": date_str,
+                    "lat_sum": 0.0,
+                    "lon_sum": 0.0,
+                    "runs": [],
+                }
+            cb = cities_bucket[city_name]
+            cb["runs_count"] += 1
+            cb["dist_m"] += dist_m
+            if dist_km > cb["longest_km"]:
+                cb["longest_km"] = dist_km
+            if date_str < cb["first_date"]:
+                cb["first_date"] = date_str
+            if date_str > cb["latest_date"]:
+                cb["latest_date"] = date_str
+            cb["lat_sum"] += wgs_lat
+            cb["lon_sum"] += wgs_lon
+            cb["runs"].append(parsed)
+
+    # Format months list (newest first)
+    months_out: list[dict[str, Any]] = []
+    for m_key in sorted(months_bucket.keys(), reverse=True):
+        mb = months_bucket[m_key]
+        m_km = round(mb["dist_m"] / 1000.0, 1)
+        m_sec = mb["dur_s"]
+        avg_pace_s = int(round(m_sec / (mb["dist_m"] / 1000.0))) if mb["dist_m"] >= 200 else None
+        months_out.append(
+            {
+                "month": mb["month"],
+                "year": mb["year"],
+                "month_num": mb["month_num"],
+                "first_weekday": mb["first_weekday"],
+                "days_in_month": mb["days_in_month"],
+                "total_km": m_km,
+                "runs_count": len(mb["runs"]),
+                "active_days": len(mb["daily_map"]),
+                "total_hours": round(m_sec / 3600.0, 1),
+                "duration_text": _format_duration_cn(m_sec) or "0分钟",
+                "avg_pace": f"{_pace_sec_to_str(avg_pace_s)}/km" if avg_pace_s else "--",
+                "total_calories": int(round(mb["calories"])),
+                "longest_km": round(mb["longest_km"], 2),
+                "daily_map": mb["daily_map"],
+                "runs": mb["runs"],
+            }
+        )
+
+    # Format cities list (sorted by latest unlocked/visited date desc, then km desc)
+    cities_out: list[dict[str, Any]] = []
+    countries_set: set[str] = set()
+    for cb in sorted(
+        cities_bucket.values(),
+        key=lambda c: (c["latest_date"], c["dist_m"]),
+        reverse=True,
+    ):
+        cnt = max(1, cb["runs_count"])
+        avg_wgs_lat = cb["lat_sum"] / cnt
+        avg_wgs_lon = cb["lon_sum"] / cnt
+        gcj_lat, gcj_lon = wgs84_to_gcj02(avg_wgs_lat, avg_wgs_lon)
+        countries_set.add(cb["country"])
+
+        # Highlight notable runs (longest race/run + recent runs, up to 8)
+        all_city_runs = cb["runs"]
+        longest_sorted = sorted(all_city_runs, key=lambda r: r.get("distance_km") or 0, reverse=True)[:2]
+        featured_ids: set[str] = set()
+        featured_runs: list[dict[str, Any]] = []
+        for r in longest_sorted + all_city_runs[:8]:
+            rid = str(r.get("id") or "")
+            if rid and rid not in featured_ids:
+                featured_ids.add(rid)
+                featured_runs.append(r)
+            if len(featured_runs) >= 8:
+                break
+
+        cities_out.append(
+            {
+                "city": cb["city"],
+                "country": cb["country"],
+                "runs_count": cb["runs_count"],
+                "total_km": round(cb["dist_m"] / 1000.0, 1),
+                "longest_km": round(cb["longest_km"], 2),
+                "first_date": cb["first_date"],
+                "latest_date": cb["latest_date"],
+                "stamp_month": cb["latest_date"][:7],
+                "latitude": gcj_lat,
+                "longitude": gcj_lon,
+                "raw_lat": round(avg_wgs_lat, 5),
+                "featured_runs": featured_runs,
+            }
+        )
+
+    years_span = max(1, len(years_seen))
+    base_city = (
+        max(cities_out, key=lambda c: c["runs_count"])["city"] if cities_out else None
+    )
+    north_city = (
+        max(cities_out, key=lambda c: c["raw_lat"])["city"] if cities_out else None
+    )
+
+    if len(cities_out) >= 2 and base_city and north_city:
+        story_line_1 = f"{years_span}年里，你跑过了 {len(cities_out)} 座城市。"
+        story_line_2 = f"点亮了 {gps_runs_count} 条路线，你从{base_city}出发，最北去了{north_city}。"
+    elif len(cities_out) == 1:
+        story_line_1 = f"{years_span}年里，你在{cities_out[0]['city']}留下了奔跑足迹。"
+        story_line_2 = f"累计点亮 {gps_runs_count} 条户外路线，去解锁下一座新城市吧！"
+    else:
+        story_line_1 = "开启你的第一场户外路跑吧！"
+        story_line_2 = "戴上佳明手表户外开跑，自动点亮跑过的每一座城市。"
+
+    week_days_list = [week_days_map[(week_start + timedelta(days=i)).isoformat()] for i in range(7)]
+    week_total_km = round(sum(d["km"] for d in week_days_list), 1)
+    week_runs_cnt = sum(d["runs_count"] for d in week_days_list)
+
+    return {
+        "fetched_at": datetime.now(CN_TZ).strftime("%Y-%m-%d %H:%M:%S"),
+        "profile": {
+            "runner_name": runner_name,
+            "total_km": round(total_dist_m / 1000.0, 1),
+            "total_hours": round(total_dur_s / 3600.0, 1),
+            "total_runs": total_runs,
+            "gps_runs_count": gps_runs_count,
+            "cities_count": len(cities_out),
+            "countries_count": max(1, len(countries_set)) if cities_out else 0,
+            "years_span": years_span,
+        },
+        "this_week": {
+            "week_start": week_start.isoformat(),
+            "week_end": week_end.isoformat(),
+            "total_km": week_total_km,
+            "runs_count": week_runs_cnt,
+            "days": week_days_list,
+        },
+        "months": months_out,
+        "footprint": {
+            "headline": f"Hi, {runner_name}",
+            "story_line_1": story_line_1,
+            "story_line_2": story_line_2,
+            "cities": cities_out,
+        },
     }

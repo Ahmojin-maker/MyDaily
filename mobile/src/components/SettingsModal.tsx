@@ -1,11 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
-  Keyboard,
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
-  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -14,7 +9,6 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
-import Animated, { LinearTransition, SlideInDown } from 'react-native-reanimated';
 import {
   DEFAULT_SERVER_URL,
   getApiToken,
@@ -24,6 +18,7 @@ import {
   setServerUrl,
 } from '../services/api';
 import { APP_VERSION, CHANGELOG_HISTORY } from '../version';
+import { KeyboardAwareSheet } from './KeyboardAwareSheet';
 import { SpringPressable } from './SpringPressable';
 
 interface Props {
@@ -80,129 +75,115 @@ export const SettingsModal: React.FC<Props> = ({ visible, onClose, onSaved }) =>
   };
 
   return (
-    <Modal visible={visible} animationType="fade" transparent onRequestClose={onClose}>
-      <KeyboardAvoidingView
-        style={styles.backdrop}
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-      >
-        <Pressable
-          style={StyleSheet.absoluteFill}
-          onPress={() => {
-            Keyboard.dismiss();
-            onClose();
-          }}
-        />
-        <Animated.View
-          entering={SlideInDown.springify().damping(24).stiffness(280)}
-          layout={LinearTransition.springify().damping(22).stiffness(260)}
-          style={styles.sheet}
-        >
-          <View style={styles.grabber} />
-          <View style={styles.header}>
-            <View style={styles.titleWrap}>
-              <Text style={styles.title}>设置与版本</Text>
-              <View style={styles.versionBadge}>
-                <Text style={styles.versionBadgeTxt}>v{APP_VERSION}</Text>
-              </View>
+    <KeyboardAwareSheet
+      visible={visible}
+      onClose={onClose}
+      header={
+        <View style={styles.header}>
+          <View style={styles.titleWrap}>
+            <Text style={styles.title}>设置与版本</Text>
+            <View style={styles.versionBadge}>
+              <Text style={styles.versionBadgeTxt}>v{APP_VERSION}</Text>
             </View>
-            <SpringPressable onPress={onClose}>
-              <Ionicons name="close-circle" size={26} color="#A1A1AA" />
-            </SpringPressable>
           </View>
-
-          <Text style={styles.label}>后端服务地址（云端 Render 网址 / 闲置电脑地址）</Text>
-          <TextInput
-            style={styles.input}
-            value={url}
-            onChangeText={setUrl}
-            autoCapitalize="none"
-            autoCorrect={false}
-            placeholder="https://mydaily-backend-xxxx.onrender.com"
-            placeholderTextColor="#A1A1AA"
-          />
-
-          <Text style={styles.label}>访问口令 API_SECRET_TOKEN（云端必填，本地电脑可留空）</Text>
-          <TextInput
-            style={styles.input}
-            value={token}
-            onChangeText={setToken}
-            autoCapitalize="none"
-            autoCorrect={false}
-            placeholder="填 md_ 开头的安全口令，防止外人访问你的云端数据"
-            placeholderTextColor="#A1A1AA"
-          />
-
-          <Text style={styles.hint}>
-            • 以后若换到家里闲置电脑，只需把上方网址改回闲置电脑地址即可一秒切换！
-          </Text>
-
-          {statusMsg && (
-            <View style={[styles.statusBox, { backgroundColor: statusOk ? '#ECFDF5' : '#FEF2F2' }]}>
-              <Text style={[styles.statusTxt, { color: statusOk ? '#065F46' : '#991B1B' }]}>
-                {statusMsg}
-              </Text>
-            </View>
-          )}
-
-          {/* In-App Changelog Toggle & List */}
-          <SpringPressable
-            style={styles.changelogToggle}
-            scaleDown={0.985}
-            onPress={() => {
-              Haptics.selectionAsync().catch(() => {});
-              setShowChangelog((v) => !v);
-            }}
-          >
-            <View style={styles.changelogToggleLeft}>
-              <Ionicons name="sparkles-outline" size={16} color="#4F46E5" />
-              <Text style={styles.changelogToggleTxt}>
-                查看版本更新记录（当前 v{APP_VERSION}）
-              </Text>
-            </View>
-            <Ionicons
-              name={showChangelog ? 'chevron-up' : 'chevron-down'}
-              size={16}
-              color="#71717A"
-            />
+          <SpringPressable onPress={onClose}>
+            <Ionicons name="close-circle" size={26} color="#A1A1AA" />
           </SpringPressable>
+        </View>
+      }
+      footer={
+        <View style={styles.btnRow}>
+          <SpringPressable style={styles.testBtn} onPress={handleTest} disabled={testing}>
+            {testing ? (
+              <ActivityIndicator size="small" color="#18181B" />
+            ) : (
+              <Text style={styles.testBtnTxt}>测试连接</Text>
+            )}
+          </SpringPressable>
+          <SpringPressable style={styles.saveBtn} onPress={handleSave}>
+            <Text style={styles.saveBtnTxt}>保存并刷新</Text>
+          </SpringPressable>
+        </View>
+      }
+    >
+      <Text style={styles.label}>后端服务地址（云端 Render 网址 / 闲置电脑地址）</Text>
+      <TextInput
+        style={styles.input}
+        value={url}
+        onChangeText={setUrl}
+        autoCapitalize="none"
+        autoCorrect={false}
+        placeholder="https://mydaily-backend-xxxx.onrender.com"
+        placeholderTextColor="#A1A1AA"
+      />
 
-          {showChangelog && (
-            <ScrollView style={styles.changelogScroll} nestedScrollEnabled>
-              {CHANGELOG_HISTORY.map((entry, idx) => (
-                <View
-                  key={entry.version}
-                  style={[styles.logItem, idx > 0 && styles.logItemBorder]}
-                >
-                  <View style={styles.logHeaderRow}>
-                    <Text style={styles.logVer}>v{entry.version}</Text>
-                    <Text style={styles.logTitle}>{entry.title}</Text>
-                    <Text style={styles.logDate}>{entry.date}</Text>
-                  </View>
-                  {entry.changes.map((line, i) => (
-                    <Text key={i} style={styles.logBullet}>
-                      • {line}
-                    </Text>
-                  ))}
-                </View>
+      <Text style={styles.label}>访问口令 API_SECRET_TOKEN（云端必填，本地电脑可留空）</Text>
+      <TextInput
+        style={styles.input}
+        value={token}
+        onChangeText={setToken}
+        autoCapitalize="none"
+        autoCorrect={false}
+        placeholder="填 md_ 开头的安全口令，防止外人访问你的云端数据"
+        placeholderTextColor="#A1A1AA"
+      />
+
+      <Text style={styles.hint}>
+        • 以后若换到家里闲置电脑，只需把上方网址改回闲置电脑地址即可一秒切换！
+      </Text>
+
+      {statusMsg && (
+        <View style={[styles.statusBox, { backgroundColor: statusOk ? '#ECFDF5' : '#FEF2F2' }]}>
+          <Text style={[styles.statusTxt, { color: statusOk ? '#065F46' : '#991B1B' }]}>
+            {statusMsg}
+          </Text>
+        </View>
+      )}
+
+      {/* In-App Changelog Toggle & List */}
+      <SpringPressable
+        style={styles.changelogToggle}
+        scaleDown={0.985}
+        onPress={() => {
+          Haptics.selectionAsync().catch(() => {});
+          setShowChangelog((v) => !v);
+        }}
+      >
+        <View style={styles.changelogToggleLeft}>
+          <Ionicons name="sparkles-outline" size={16} color="#4F46E5" />
+          <Text style={styles.changelogToggleTxt}>
+            查看版本更新记录（当前 v{APP_VERSION}）
+          </Text>
+        </View>
+        <Ionicons
+          name={showChangelog ? 'chevron-up' : 'chevron-down'}
+          size={16}
+          color="#71717A"
+        />
+      </SpringPressable>
+
+      {showChangelog && (
+        <ScrollView style={styles.changelogScroll} nestedScrollEnabled>
+          {CHANGELOG_HISTORY.map((entry, idx) => (
+            <View
+              key={entry.version}
+              style={[styles.logItem, idx > 0 && styles.logItemBorder]}
+            >
+              <View style={styles.logHeaderRow}>
+                <Text style={styles.logVer}>v{entry.version}</Text>
+                <Text style={styles.logTitle}>{entry.title}</Text>
+                <Text style={styles.logDate}>{entry.date}</Text>
+              </View>
+              {entry.changes.map((line, i) => (
+                <Text key={i} style={styles.logBullet}>
+                  • {line}
+                </Text>
               ))}
-            </ScrollView>
-          )}
-
-          <View style={styles.btnRow}>
-            <SpringPressable style={styles.testBtn} onPress={handleTest} disabled={testing}>
-              {testing ? (
-                <ActivityIndicator size="small" color="#18181B" />
-              ) : (
-                <Text style={styles.testBtnTxt}>测试连接</Text>
-              )}
-            </SpringPressable>
-            <SpringPressable style={styles.saveBtn} onPress={handleSave}>
-              <Text style={styles.saveBtnTxt}>保存并刷新</Text>
-            </SpringPressable>
-          </View>
-        </Animated.View>
-      </KeyboardAvoidingView>
-    </Modal>
+            </View>
+          ))}
+        </ScrollView>
+      )}
+    </KeyboardAwareSheet>
   );
 };
 

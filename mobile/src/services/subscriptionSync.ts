@@ -41,6 +41,7 @@ export const CURRENCY_META: Record<SubscriptionCurrency, { symbol: string; toCny
   CNY: { symbol: '¥', toCny: 1 },
   USD: { symbol: '$', toCny: 7.25 },
   HKD: { symbol: 'HK$', toCny: 0.93 },
+  JPY: { symbol: 'JP¥', toCny: 0.048 },
 };
 
 function addMonthsClamped(year: number, month0: number, day: number, addMonths: number): Date {

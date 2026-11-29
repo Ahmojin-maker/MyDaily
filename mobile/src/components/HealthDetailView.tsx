@@ -2,12 +2,8 @@ import React, { useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
-  Keyboard,
-  KeyboardAvoidingView,
   Linking,
-  Modal,
   Platform,
-  Pressable,
   Switch,
   StyleSheet,
   Text,
@@ -16,9 +12,10 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
-import Animated, { FadeInDown, LinearTransition, SlideInDown } from 'react-native-reanimated';
+import Animated, { FadeInDown, LinearTransition } from 'react-native-reanimated';
 import type { GarminDailyData, GarminWorkoutItem } from '../types';
 import { logHydrationToGarmin, logWeightToGarmin } from '../services/api';
+import { KeyboardAwareSheet } from './KeyboardAwareSheet';
 import { OvernightStatusCard } from './OvernightStatusCard';
 import { SpringPressable } from './SpringPressable';
 
@@ -546,101 +543,84 @@ export const HealthDetailView: React.FC<Props> = ({
       </View>
 
       {/* Weight Logger Modal (Garmin Direct + iOS Shortcut -> Apple Health -> 训记) */}
-      <Modal
+      <KeyboardAwareSheet
         visible={weightModalOpen}
-        animationType="fade"
-        transparent
-        onRequestClose={() => setWeightModalOpen(false)}
-      >
-        <KeyboardAvoidingView
-          style={styles.modalBackdrop}
-          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        >
-          <Pressable
-            style={StyleSheet.absoluteFill}
-            onPress={() => {
-              Keyboard.dismiss();
-              setWeightModalOpen(false);
-            }}
-          />
-          <Animated.View
-            entering={SlideInDown.springify().damping(24).stiffness(280)}
-            style={styles.modalSheet}
+        onClose={() => setWeightModalOpen(false)}
+        header={
+          <View style={[styles.titleRow, { marginBottom: 0 }]}>
+            <Text style={styles.cardTitle}>记录体重 · 三端同步 (kg)</Text>
+            <SpringPressable onPress={() => setWeightModalOpen(false)}>
+              <Ionicons name="close-circle" size={26} color="#A1A1AA" />
+            </SpringPressable>
+          </View>
+        }
+        footer={
+          <SpringPressable
+            style={styles.saveWeightBtn}
+            onPress={handleSaveWeight}
+            disabled={savingWeight}
           >
-            <View style={styles.grabber} />
-            <View style={styles.titleRow}>
-              <Text style={styles.cardTitle}>记录体重 · 三端同步 (kg)</Text>
-              <SpringPressable onPress={() => setWeightModalOpen(false)}>
-                <Ionicons name="close-circle" size={26} color="#A1A1AA" />
-              </SpringPressable>
-            </View>
-            <TextInput
-              style={styles.weightInput}
-              value={weightInput}
-              onChangeText={setWeightInput}
-              keyboardType="decimal-pad"
-              placeholder="例如 82.3"
-              placeholderTextColor="#A1A1AA"
-              autoFocus
-            />
-
-            {Platform.OS === 'ios' && (
-              <View style={styles.shortcutSwitchBox}>
-                <View style={styles.shortcutRow}>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.shortcutTitle}>同时自动写入「苹果健康 → 训记」</Text>
-                    <Text style={styles.shortcutSub}>
-                      通过 iOS 官方快捷指令免开发者证书直写 HealthKit
-                    </Text>
-                  </View>
-                  <Switch
-                    value={syncShortcut}
-                    onValueChange={setSyncShortcut}
-                    trackColor={{ false: '#E4E4E7', true: '#10B981' }}
-                  />
-                </View>
-
-                <SpringPressable
-                  onPress={() => setShowShortcutGuide((v) => !v)}
-                  style={{ marginTop: 6 }}
-                >
-                  <Text style={styles.guideLink}>
-                    {showShortcutGuide
-                      ? '▲ 收起首次 20 秒快捷指令配置说明'
-                      : '▼ 首次使用？点此看 20 秒配好「MyDaily同步体重」快捷指令'}
-                  </Text>
-                </SpringPressable>
-
-                {showShortcutGuide && (
-                  <View style={styles.guideSteps}>
-                    <Text style={styles.guideTxt}>
-                      1. 打开 iPhone 自带「快捷指令」App 点右上角 + 新建，改名为：MyDaily同步体重{'\n'}
-                      2. 搜索添加动作「记录健康样本」➔ 类型选「体重」➔ 数值长按选择「快捷指令输入」，单位选 kg 保存。{'\n'}
-                      3. 在「训记 App → 我的 → 身体数据」开启同步苹果健康。以后在这输一次体重，佳明+苹果健康+训记三端秒同步！
-                    </Text>
-                  </View>
-                )}
-              </View>
+            {savingWeight ? (
+              <ActivityIndicator color="#FFFFFF" size="small" />
+            ) : (
+              <Text style={styles.saveWeightBtnTxt}>
+                {syncShortcut && Platform.OS === 'ios'
+                  ? '保存（同步佳明 + 苹果健康/训记）'
+                  : '保存并同步至佳明'}
+              </Text>
             )}
+          </SpringPressable>
+        }
+      >
+        <TextInput
+          style={styles.weightInput}
+          value={weightInput}
+          onChangeText={setWeightInput}
+          keyboardType="decimal-pad"
+          placeholder="例如 82.3"
+          placeholderTextColor="#A1A1AA"
+          autoFocus
+        />
+
+        {Platform.OS === 'ios' && (
+          <View style={styles.shortcutSwitchBox}>
+            <View style={styles.shortcutRow}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.shortcutTitle}>同时自动写入「苹果健康 → 训记」</Text>
+                <Text style={styles.shortcutSub}>
+                  通过 iOS 官方快捷指令免开发者证书直写 HealthKit
+                </Text>
+              </View>
+              <Switch
+                value={syncShortcut}
+                onValueChange={setSyncShortcut}
+                trackColor={{ false: '#E4E4E7', true: '#10B981' }}
+              />
+            </View>
 
             <SpringPressable
-              style={styles.saveWeightBtn}
-              onPress={handleSaveWeight}
-              disabled={savingWeight}
+              onPress={() => setShowShortcutGuide((v) => !v)}
+              style={{ marginTop: 6 }}
             >
-              {savingWeight ? (
-                <ActivityIndicator color="#FFFFFF" size="small" />
-              ) : (
-                <Text style={styles.saveWeightBtnTxt}>
-                  {syncShortcut && Platform.OS === 'ios'
-                    ? '保存（同步佳明 + 苹果健康/训记）'
-                    : '保存并同步至佳明'}
-                </Text>
-              )}
+              <Text style={styles.guideLink}>
+                {showShortcutGuide
+                  ? '▲ 收起首次 20 秒快捷指令配置说明'
+                  : '▼ 首次使用？点此看 20 秒配好「MyDaily同步体重」快捷指令'}
+              </Text>
             </SpringPressable>
-          </Animated.View>
-        </KeyboardAvoidingView>
-      </Modal>
+
+            {showShortcutGuide && (
+              <View style={styles.guideSteps}>
+                <Text style={styles.guideTxt}>
+                  1. 打开 iPhone 自带「快捷指令」App 点右上角 + 新建，改名为：MyDaily同步体重{'\n'}
+                  2. 搜索添加动作「记录健康样本」➔ 类型选「体重」➔ 数值长按选择「快捷指令输入」，单位选 kg 保存。{'\n'}
+                  3. 在「训记 App → 我的 → 身体数据」开启同步苹果健康。以后在这输一次体重，佳明+苹果健康+训记三端秒同步！
+                </Text>
+              </View>
+            )}
+          </View>
+        )}
+      </KeyboardAwareSheet>
     </View>
   );
 };

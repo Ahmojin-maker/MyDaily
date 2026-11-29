@@ -322,7 +322,80 @@ export type SubscriptionCategory =
 
 export type BillingCycle = 'weekly' | 'monthly' | 'quarterly' | 'semiannual' | 'yearly';
 
-export type SubscriptionCurrency = 'CNY' | 'USD' | 'HKD';
+export type SubscriptionCurrency = 'CNY' | 'USD' | 'HKD' | 'JPY';
+
+export interface RunningWeekDayItem {
+  label: string;
+  date: string;
+  km: number;
+  runs_count: number;
+  is_today: boolean;
+}
+
+export interface RunningMonthRunItem extends GarminWorkoutItem {
+  city?: string | null;
+}
+
+export interface RunningMonthSummary {
+  month: string; // YYYY-MM
+  year: number;
+  month_num: number;
+  first_weekday: number; // 0 = Mon .. 6 = Sun
+  days_in_month: number;
+  total_km: number;
+  runs_count: number;
+  active_days: number;
+  total_hours: number;
+  duration_text: string;
+  avg_pace: string;
+  total_calories: number;
+  longest_km: number;
+  daily_map: Record<string, { km: number; count: number }>;
+  runs: RunningMonthRunItem[];
+}
+
+export interface RunningCityFootprint {
+  city: string;
+  country: string;
+  runs_count: number;
+  total_km: number;
+  longest_km: number;
+  first_date: string;
+  latest_date: string;
+  stamp_month: string;
+  latitude: number;
+  longitude: number;
+  raw_lat: number;
+  featured_runs: RunningMonthRunItem[];
+}
+
+export interface GarminRunningHubData {
+  fetched_at: string;
+  profile: {
+    runner_name: string;
+    total_km: number;
+    total_hours: number;
+    total_runs: number;
+    gps_runs_count: number;
+    cities_count: number;
+    countries_count: number;
+    years_span: number;
+  };
+  this_week: {
+    week_start: string;
+    week_end: string;
+    total_km: number;
+    runs_count: number;
+    days: RunningWeekDayItem[];
+  };
+  months: RunningMonthSummary[];
+  footprint: {
+    headline: string;
+    story_line_1: string;
+    story_line_2: string;
+    cities: RunningCityFootprint[];
+  };
+}
 
 export interface SubscriptionItem {
   id: string;
