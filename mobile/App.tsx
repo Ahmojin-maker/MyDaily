@@ -11,6 +11,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { StatusBar } from 'expo-status-bar';
 import * as SystemUI from 'expo-system-ui';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
@@ -71,6 +72,7 @@ import {
 
 SystemUI.setBackgroundColorAsync('#F5F4F0').catch(() => {});
 
+const HIDDEN_LISTS_KEY = 'mydaily.hiddenReminderListIds';
 const LAYOUT_SPRING = LinearTransition.springify().damping(22).stiffness(260);
 const ENTER_SPRING = (delayMs = 0) =>
   FadeInDown.delay(delayMs).springify().damping(22).stiffness(260).mass(0.78);
@@ -87,6 +89,29 @@ function formatDateOffset(offsetDays: number): string {
 function DashboardScreen() {
   const [dayOffset, setDayOffset] = useState<0 | -1>(0);
   const [activeTab, setActiveTab] = useState<NavTabKey>('today');
+  const [systemLists, setSystemLists] = useState<{ id: string; title: string }[]>([]);
+  const [hiddenLists, setHiddenLists] = useState<string[] | null>(null);
+  const [manageLists, setManageLists] = useState(false);
+  const [savingLists, setSavingLists] = useState(false);
+  useEffect(() => {
+    AsyncStorage.getItem(HIDDEN_LISTS_KEY).then(raw => {
+      const ids: unknown = raw ? JSON.parse(raw) : [];
+      setHiddenLists(Array.isArray(ids) ? ids.filter(id => typeof id === 'string') : []);
+    }).catch(() => setHiddenLists([]));
+  }, []);
+  async function toggleList(id: string) {
+    if (!hiddenLists || savingLists) return;
+    const next = hiddenLists.includes(id) ? hiddenLists.filter(key => key !== id) : [...hiddenLists, id];
+    setSavingLists(true);
+    try {
+      await AsyncStorage.setItem(HIDDEN_LISTS_KEY, JSON.stringify(next));
+      setHiddenLists(next);
+    } catch {
+      Alert.alert('未能保存文件夹设置', '请重试。');
+    } finally {
+      setSavingLists(false);
+    }
+  }
   const [collapsedLists, setCollapsedLists] = useState<Record<string, boolean>>({});
   const [todoSubMode, setTodoSubMode] = useState<'reminders' | 'voice'>('reminders');
 
@@ -151,6 +176,7 @@ function DashboardScreen() {
         ]);
 
         setEvents(appleRes.events);
+        setSystemLists(appleRes.lists);
         setReminders(appleRes.reminders);
         setVoiceNotes(vNotes);
         setSubscriptions(subRes.items);
@@ -250,6 +276,7 @@ function DashboardScreen() {
           ...prev,
         ]);
       } else {
+        setSystemLists(appleRes.lists);
         setReminders(appleRes.reminders);
       }
     } catch (err: any) {
@@ -264,6 +291,7 @@ function DashboardScreen() {
       Alert.alert('已写入苹果提醒事项', `「${act.title}」已同步到手机系统提醒事项！`);
       const appleRes = await syncAppleCalendarAndReminders(dateStr);
       if (Platform.OS === 'ios') {
+        setSystemLists(appleRes.lists);
         setReminders(appleRes.reminders);
       }
     } catch (err: any) {
@@ -396,7 +424,10 @@ function DashboardScreen() {
     list.push(reminder);
     reminderLists.set(key, list);
   }
-  const incompleteCount = reminders.filter((r) => !r.completed).length;
+  const folderNames = new Map(systemLists.map(list => [list.id, list.title]));
+  for (const [key, items] of reminderLists) folderNames.set(key, items[0].list_title || '提醒事项');
+  const visibleLists = Array.from(reminderLists).filter(([key]) => !hiddenLists?.includes(key));
+  const incompleteCount = visibleLists.reduce((count, [, items]) => count + items.filter(r => !r.completed).length, 0);
 
   const renderTopRightIcon = (
     iconName: keyof typeof Ionicons.glyphMap,
@@ -763,14 +794,25 @@ function DashboardScreen() {
             {/* Reminders Section */}
             {(todoSubMode === 'reminders') && (
               <View style={{ gap: 10 }}>
-                {reminders.length === 0 ? (
+                <Pressable accessibilityRole="button" accessibilityState={{expanded: manageLists}} onPress={() => setManageLists(!manageLists)} style={styles.todoCard}>
+                  <Ionicons name="options-outline" size={20} color="#0284C7" />
+                  <Text style={styles.todoCardTitle}>{manageLists ? '完成' : '管理文件夹'}</Text>
+                </Pressable>
+                {manageLists && Array.from(folderNames, ([key, title]) => (
+                  <Pressable key={key} accessibilityRole="switch" accessibilityState={{checked: !hiddenLists?.includes(key)}}
+                    disabled={!hiddenLists || savingLists} onPress={() => toggleList(key)} style={styles.todoCard}>
+                    <Ionicons name={hiddenLists?.includes(key) ? 'ellipse-outline' : 'checkmark-circle'} size={22} color={hiddenLists?.includes(key) ? '#71717A' : '#059669'} />
+                    <Text style={styles.todoCardTitle}>{title}</Text>
+                  </Pressable>
+                ))}
+                {visibleLists.length === 0 ? (
                   <View style={styles.emptyTimelineCard}>
                     <Text style={styles.emptyTimelineTxt}>
-                      没有待办事项，点击右上角「新建待办」或录一段语音自动提取吧！
+                      {reminders.length ? '当前待办均已隐藏，可在「管理文件夹」中重新显示。' : '当前没有待办事项。'}
                     </Text>
                   </View>
                 ) : (
-                  Array.from(reminderLists, ([key, items]) => (
+                  visibleLists.map(([key, items]) => (
                     <View key={key} style={{ gap: 8 }}>
                       <SpringPressable accessibilityRole="button" accessibilityState={{expanded: !collapsedLists[key]}} onPress={() => setCollapsedLists(prev => ({ ...prev, [key]: !prev[key] }))} style={{flexDirection:'row', alignItems:'center', gap:8, paddingVertical:6}}>
                         <Ionicons name="folder-outline" size={19} color="#0284C7" />

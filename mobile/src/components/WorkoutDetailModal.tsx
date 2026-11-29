@@ -13,6 +13,7 @@ import { Ionicons } from '@expo/vector-icons';
 import Svg, { Defs, Line, LinearGradient as SvgGrad, Path, Stop, Text as SvgText } from 'react-native-svg';
 import type { GarminWorkoutDetail } from '../types';
 import { fetchWorkoutDetail } from '../services/api';
+import { splitTableRows } from '../services/splitTable';
 import { RouteMapCard } from './RouteMapCard';
 import { SpringPressable } from './SpringPressable';
 
@@ -175,6 +176,7 @@ const SvgCurveCard: React.FC<{
 
 export const WorkoutDetailModal: React.FC<Props> = ({ activityId, onClose }) => {
   const insets = useSafeAreaInsets();
+  const [intervalKm, setIntervalKm] = useState(1);
   const [table, setTable] = useState(false);
   const [detail, setDetail] = useState<GarminWorkoutDetail | null>(null);
   const [loading, setLoading] = useState<boolean>(false);
@@ -444,9 +446,20 @@ export const WorkoutDetailModal: React.FC<Props> = ({ activityId, onClose }) => 
                   </SpringPressable>
                 </View>
 
+                {table && (
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 5, marginVertical: 8 }}>
+                    {[1, 2, 3, 5, 10, 20].map(km => (
+                      <SpringPressable key={km} accessibilityRole="button" accessibilityState={{selected: km === intervalKm}}
+                        onPress={() => setIntervalKm(km)} style={{paddingHorizontal: 9, paddingVertical: 8, borderRadius: 8,
+                          backgroundColor: km === intervalKm ? '#0369A1' : '#F1F5F9'}}>
+                        <Text style={{fontSize: 12, color: km === intervalKm ? '#fff' : '#334155'}}>{km} km</Text>
+                      </SpringPressable>
+                    ))}
+                  </View>
+                )}
                 {table ? [
                   ['序号', '距离/km', '配速', '心率', '步频', '触地/ms'],
-                  ...detail.splits.map((s, i) => [i + 1, s.distance_km, s.pace_text, s.avg_hr, s.cadence, s.gct_ms]),
+                  ...splitTableRows(detail.splits, intervalKm),
                 ].map((cells, i) => (
                   <View key={i} style={{ flexDirection: 'row', paddingVertical: 7, backgroundColor: i % 2 ? '#fff' : '#F3F6F7' }}>
                     {cells.map((v, col) => <Text key={col} adjustsFontSizeToFit numberOfLines={1} style={{ flex: 1, textAlign: 'center', fontSize: 12 }}>{v ?? '—'}</Text>)}

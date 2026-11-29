@@ -22,6 +22,7 @@ export interface AppleSyncResult {
   calendarGranted: boolean;
   remindersGranted: boolean;
   events: AppleEventItem[];
+  lists: { id: string; title: string }[];
   reminders: AppleReminderItem[];
 }
 
@@ -29,6 +30,7 @@ export async function syncAppleCalendarAndReminders(dateStr: string): Promise<Ap
   if (Platform.OS !== 'ios') {
     // Web / non-iOS preview fallback so desktop browser preview also displays realistic layout
     return {
+      lists: [],
       calendarGranted: true,
       remindersGranted: true,
       events: [
@@ -88,6 +90,7 @@ export async function syncAppleCalendarAndReminders(dateStr: string): Promise<Ap
   let calendarGranted = false;
   let remindersGranted = false;
   const events: AppleEventItem[] = [];
+  const lists: AppleSyncResult["lists"] = [];
   const reminders: AppleReminderItem[] = [];
 
   // 1. Apple Calendar Events (EventKit)
@@ -139,6 +142,7 @@ export async function syncAppleCalendarAndReminders(dateStr: string): Promise<Ap
         if (rCal.title === 'MyDaily 订阅管家') {
           continue;
         }
+        lists.push({ id: rCal.id, title: rCal.title || '提醒事项' });
         const calReminders = await Calendar.getRemindersAsync([rCal.id], null, null, null);
         const seenIds = new Set<string>();
 
@@ -212,6 +216,7 @@ export async function syncAppleCalendarAndReminders(dateStr: string): Promise<Ap
   return {
     calendarGranted,
     remindersGranted,
+    lists,
     events,
     reminders,
   };

@@ -1,6 +1,10 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import {
+  Animated,
   Modal,
+  PanResponder,
+  Pressable,
+  useWindowDimensions,
   Platform,
   ScrollView,
   StyleSheet,
@@ -66,7 +70,42 @@ export const RunningFootprintModal: React.FC<Props> = ({
   const [sortMode, setSortMode] = useState<'recent' | 'km'>('recent');
   const [selectedCityName, setSelectedCityName] = useState<string | null>(null);
 
-  const cities = hub?.footprint.cities || [];
+  const { height } = useWindowDimensions();
+  const [progress] = useState(() => new Animated.Value(0));
+  const [collapsed, setCollapsed] = useState(false);
+  const travel = Math.max(1, height * 0.57 + 22);
+  const settle = useCallback((close: boolean) => {
+    setCollapsed(close);
+    Animated.spring(progress, {
+      toValue: close ? 1 : 0, overshootClamping: true, useNativeDriver: false,
+    }).start();
+  }, [progress]);
+  const drag = useMemo(() => {
+    let dragStart = 0;
+    return PanResponder.create({
+      onMoveShouldSetPanResponderCapture: (_, g) => Math.abs(g.dy) > 5 && Math.abs(g.dy) > Math.abs(g.dx),
+      onPanResponderGrant: () => {
+        progress.stopAnimation(value => { dragStart = value; });
+      },
+      onPanResponderMove: (_, g) => {
+        progress.setValue(Math.min(1, Math.max(0, dragStart + g.dy / travel)));
+      },
+      onPanResponderRelease: (_, g) => {
+        settle(Math.abs(g.dy) > 32 || Math.abs(g.vy) > 0.5 ? g.dy > 0 : collapsed);
+      },
+      onPanResponderTerminate: () => settle(collapsed),
+    });
+  }, [collapsed, progress, settle, travel]);
+  const handle = (
+    <View {...drag.panHandlers}>
+      <Pressable accessibilityRole="button" accessibilityLabel={collapsed ? '展开城市列表' : '全屏显示地图'}
+        onPress={() => settle(!collapsed)} style={styles.handle}>
+        <View style={styles.grabber} />
+      </Pressable>
+    </View>
+  );
+
+  const cities = useMemo(() => hub?.footprint.cities || [], [hub]);
 
   const sortedCities = useMemo(() => {
     const arr = [...cities];
@@ -105,8 +144,9 @@ export const RunningFootprintModal: React.FC<Props> = ({
       <View style={styles.root}>
         <StatusBar style="light" />
 
-        {/* Top 44%: Dark Footprint Map */}
-        <View style={styles.mapSection}>
+        <Animated.View style={[styles.mapSection, { height: progress.interpolate({
+          inputRange: [0, 1], outputRange: [height * 0.43, height + 22],
+        }) }]}>
           <FootprintMapCanvas
             cities={cities}
             selectedCity={selectedCityName}
@@ -126,11 +166,9 @@ export const RunningFootprintModal: React.FC<Props> = ({
             <Text style={styles.headerTitle}>地图日记</Text>
             <View style={{ width: 36 }} />
           </View>
-        </View>
-
-        {/* Bottom 56%: Sigma-Style Dark City Passport Sheet */}
+        </Animated.View>
         <View style={styles.sheet}>
-          <View style={styles.grabber} />
+          {handle}
 
           <ScrollView
             style={{ flex: 1 }}
@@ -276,6 +314,7 @@ export const RunningFootprintModal: React.FC<Props> = ({
             </View>
           </ScrollView>
         </View>
+        {collapsed && <View style={[styles.restore, { bottom: Math.max(insets.bottom, 12) }]}>{handle}</View>}
       </View>
     </Modal>
   );
@@ -287,7 +326,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#181A20',
   },
   mapSection: {
-    height: '43%',
+    flexShrink: 0,
     width: '100%',
     position: 'relative',
   },
@@ -319,15 +358,16 @@ const styles = StyleSheet.create({
     backgroundColor: '#181A20',
     borderTopLeftRadius: 26,
     borderTopRightRadius: 26,
-    paddingTop: 10,
+    overflow: 'hidden',
   },
+  handle: { height: 44, alignItems: 'center', justifyContent: 'center' },
+  restore: { position: 'absolute', alignSelf: 'center', width: 84, borderRadius: 22, backgroundColor: '#181A20' },
   grabber: {
     width: 38,
     height: 4.5,
     borderRadius: 2.5,
     backgroundColor: 'rgba(255,255,255,0.18)',
     alignSelf: 'center',
-    marginBottom: 8,
   },
   sheetScroll: {
     paddingHorizontal: 18,

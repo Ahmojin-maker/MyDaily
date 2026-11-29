@@ -1,4 +1,4 @@
-export const APP_VERSION = '1.11.0';
+export const APP_VERSION = '1.11.4';
 
 export interface ChangelogEntry {
   version: string;
@@ -8,6 +8,10 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG_HISTORY: ChangelogEntry[] = [
+  { version: '1.11.4', date: '2026-11-29', title: '调整跑步分段距离', changes: ['分段数据表支持按 1、2、3、5、10、20 公里汇总，保留最后不足一段的距离。'] },
+  { version: '1.11.3', date: '2026-11-29', title: '待办文件夹显示设置', changes: ['可在待办页选择显示哪些提醒事项文件夹，并在本机记住选择。'] },
+  { version: '1.11.2', date: '2026-11-29', title: '地图日记全屏浏览', changes: ['下拉城市面板查看全屏地图，上拉底部手柄恢复列表。'] },
+  { version: '1.11.1', date: '2026-11-29', title: '月度回顾方格', changes: ['按月历实际宽度绘制等宽等高的跑量方格。'] },
   { version: '1.11.0', date: '2026-11-29', title: '待办分类与跑步回顾', changes: ['待办按苹果列表分组，可在顶部切换语音备忘录。跑步新增分段双视图、月历回顾、自选头像、城市轨迹叠加和可点开的佳明个人纪录。'] },
   {
     version: '1.10.1',

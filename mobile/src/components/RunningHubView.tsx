@@ -34,6 +34,8 @@ export const RunningHubView: React.FC<Props> = ({
   loading,
   onOpenWorkoutDetail,
 }) => {
+  const [gridWidth, setGridWidth] = useState(0);
+  const cellSize = Math.max(0, Math.floor((gridWidth - 6 * 3) / 7));
   const [selectedMonthIdx, setSelectedMonthIdx] = useState<number>(0);
   const [footprintOpen, setFootprintOpen] = useState<boolean>(false);
 
@@ -381,12 +383,13 @@ export const RunningHubView: React.FC<Props> = ({
             </Text>
           </View>
 
-          <View style={styles.heatmapGrid}>
-            {calendarCells.map((cell) => (
+          <View style={styles.heatmapGrid} onLayout={e => setGridWidth(e.nativeEvent.layout.width)}>
+            {cellSize > 0 && calendarCells.map((cell) => (
               <View
                 key={cell.key}
                 style={[
                   styles.heatCell,
+                  { width: cellSize, height: cellSize },
                   cell.empty
                     ? { backgroundColor: 'transparent' }
                     : { backgroundColor: heatCellColor(cell.km, peakDayKm) },
@@ -683,14 +686,11 @@ const styles = StyleSheet.create({
   heatmapGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 0,
+    gap: 3,
     marginTop: 10,
   },
   heatCell: {
-    width: '14.285%',
-    borderWidth: 1.5,
-    borderColor: '#171B24',
-    aspectRatio: 1,
+    flexShrink: 0,
     borderRadius: 3.5,
   },
   mapDiaryCard: {
