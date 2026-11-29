@@ -10,3 +10,7 @@
    - `mobile/package.json`（`version`）
    - `backend/server.py`（`FastAPI(..., version=...)`）
 2. **向用户汇报时**，明确告知本次升级后的新版本号（例如 `已更新至 v1.4.1`）。
+
+## 训记数据读取
+
+处理用户主动要求的训记饮食、训练、身体或计划查询时，使用 MyDaily 的只读接口。连接方式与本机凭据位置见 [训记接口备忘](docs/xunji-api.md)。

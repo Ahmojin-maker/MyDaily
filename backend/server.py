@@ -1,5 +1,9 @@
 from __future__ import annotations
 
+from contextlib import asynccontextmanager
+import xunji_agent
+from fastapi.openapi.utils import get_openapi
+
 import base64
 import binascii
 import json
@@ -39,7 +43,26 @@ VOICE_DIR = DATA_DIR / "voice_notes"
 for d in (GARMIN_CACHE_DIR, BRIEF_CACHE_DIR, VOICE_DIR):
     d.mkdir(parents=True, exist_ok=True)
 
-app = FastAPI(title="MyDaily Personal Backend", version="1.12.0")
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    async with xunji_agent.mcp.session_manager.run():
+        yield
+
+
+app = FastAPI(title="MyDaily Personal Backend", version="1.13.0", lifespan=lifespan)
+app.include_router(xunji_agent.owner)
+app.include_router(xunji_agent.reads)
+app.mount("/mcp", xunji_agent.mcp.streamable_http_app())
+app.middleware("http")(xunji_agent.authorize)
+
+
+@app.get("/agent/openapi.json", include_in_schema=False)
+def agent_schema(request: Request):
+    schema = get_openapi(title="MyDaily 训记只读接口", version="1.13.0", routes=xunji_agent.reads.routes)
+    schema["servers"] = [{"url": str(request.base_url).rstrip("/")}]
+    schema.setdefault("components", {})["securitySchemes"] = {"AgentToken": {"type":"http","scheme":"bearer"}}
+    schema["security"] = [{"AgentToken":[]}]
+    return schema
 
 app.add_middleware(
     CORSMiddleware,
@@ -130,7 +153,7 @@ def ping(request: Request) -> dict[str, Any]:
     return {
         "ok": True,
         "service": "MyDaily Backend",
-        "version": "1.12.0",
+        "version": "1.13.0",
         "auth_required": bool(expected),
         "token_valid": token_ok,
         "server_time": datetime.now(CN_TZ).strftime("%Y-%m-%d %H:%M:%S"),

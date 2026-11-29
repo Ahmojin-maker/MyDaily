@@ -17,6 +17,7 @@ import {
   setApiToken,
   setServerUrl,
 } from '../services/api';
+import { XunjiConnection } from './XunjiConnection';
 import { APP_VERSION, CHANGELOG_HISTORY } from '../version';
 import { KeyboardAwareSheet } from './KeyboardAwareSheet';
 import { SpringPressable } from './SpringPressable';
@@ -139,6 +140,8 @@ export const SettingsModal: React.FC<Props> = ({ visible, onClose, onSaved }) =>
           </Text>
         </View>
       )}
+
+      <XunjiConnection />
 
       {/* In-App Changelog Toggle & List */}
       <SpringPressable

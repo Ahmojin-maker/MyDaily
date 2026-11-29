@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Picker from 'expo-image-picker';
+import {searchXunjiFoods} from '../services/xunji';
 import foods from '../services/foods.json';
 import { scanFoodLabel } from '../services/api';
 import { KeyboardAwareSheet } from './KeyboardAwareSheet';
@@ -68,6 +69,19 @@ export function MealDiary({ date }: { date: string }) {
   const [food, setFood] = useState<Food | null>(null);
   const [draft, setDraft] = useState(blank);
   const [grams, setGrams] = useState('100');
+  const [lookup, setLookup] = useState<{term:string; foods:Food[]} | null>(null);
+  const [searchBusy, setSearchBusy] = useState(false);
+  async function lookupFood() {
+    const term = query.trim();
+    if (!term) return;
+    setSearchBusy(true);
+    try {
+      const result = await searchXunjiFoods(term);
+      setLookup({term,foods:result});
+      if (!result.length) Alert.alert('训记没有找到匹配的食物');
+    } catch (e) { Alert.alert('训记食物库',e instanceof Error ? e.message : '查询失败'); }
+    finally { setSearchBusy(false); }
+  }
   const [query, setQuery] = useState('');
   const [scanning, setScanning] = useState(false);
   const scanId = useRef(0);
@@ -319,6 +333,8 @@ export function MealDiary({ date }: { date: string }) {
                 onChangeText={setQuery}
                 style={s.input}
               />
+              <Button title={searchBusy ? '正在查询训记…' : '查询训记食物库'} disabled={!query.trim() || searchBusy} onPress={lookupFood}/>
+              {lookup?.term === query.trim() && lookup.foods.map(f => <Button key={f.id} title={f.name+' · '+f.kcal+' kcal/100g'} active={food?.id === f.id} onPress={()=>setFood(f)}/>)}
               <ScrollView
                 horizontal
                 keyboardShouldPersistTaps="handled"
@@ -333,7 +349,7 @@ export function MealDiary({ date }: { date: string }) {
                   />
                 ))}
               </ScrollView>
-              {!matches.length && (
+              {!matches.length && !(lookup?.term === query.trim() && lookup.foods.length) && (
                 <Text style={s.sub}>
                   没有匹配的食物，可手动添加或扫描包装。
                 </Text>
