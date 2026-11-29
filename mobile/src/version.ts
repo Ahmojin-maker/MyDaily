@@ -1,4 +1,4 @@
-export const APP_VERSION = '1.13.0';
+export const APP_VERSION = '1.14.0';
 
 export interface ChangelogEntry {
   version: string;
@@ -8,6 +8,7 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG_HISTORY: ChangelogEntry[] = [
+  { version: '1.14.0', date: '2026-11-29', title: '饮食记录自动同步训记', changes: ['新增饮食记录保存后自动同步至训记，支持断网重试与同步状态显示。'] },
   { version: '1.13.0', date: '2026-11-29', title: '训记 Agent 连接', changes: ['在设置中获取训记只读连接，支持通过 MCP 或 HTTP 查询饮食、食物、训练、身体记录与模板。'] },
   { version: '1.12.0', date: '2026-11-29', title: '每日饮食记录', changes: ['减脂体重页新增六类餐次、食物营养查询、标签扫描和自建食物，按克数统计每日摄入。'] },
   { version: '1.11.4', date: '2026-11-29', title: '调整跑步分段距离', changes: ['分段数据表支持按 1、2、3、5、10、20 公里汇总，保留最后不足一段的距离。'] },

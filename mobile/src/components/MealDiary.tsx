@@ -8,7 +8,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import {changeDiary, loadDiary, subscribeDiary, syncMeals, type Food, type Entry, type Diary} from '../services/mealDiary';
 import * as Picker from 'expo-image-picker';
 import {searchXunjiFoods} from '../services/xunji';
 import foods from '../services/foods.json';
@@ -24,10 +24,6 @@ const labels = {
 };
 type Nutrient = keyof typeof labels;
 const nutrients = Object.keys(labels) as Nutrient[];
-type Food = (typeof foods)[number];
-type Entry = { id: string; meal: string; food: Food; grams: number };
-type Diary = { custom: Food[]; days: Record<string, Entry[]> };
-const key = 'mydaily.mealDiary.v1';
 const blank = { name: '', kcal: '', fat: '', carb: '', protein: '' };
 const fmt = (n: number) => Number(n.toFixed(1));
 const energy = (e: Entry) => (e.food.kcal * e.grams) / 100;
@@ -88,34 +84,22 @@ export function MealDiary({ date }: { date: string }) {
   const writing = useRef(false);
   useEffect(() => {
     let live = true;
-    AsyncStorage.getItem(key)
-      .then((raw) => {
-        const saved: Diary = raw ? JSON.parse(raw) : { custom: [], days: {} };
-        if (live) {
-          setData(saved);
-          setReadError(false);
-        }
-      })
-      .catch(() => {
-        if (live) setReadError(true);
-      });
-    return () => {
-      live = false;
-    };
+    const unsubscribe = subscribeDiary(value => { if (live) setData(value); });
+    loadDiary().then(saved => {
+      if (live) { setData(saved); setReadError(false); }
+    }).catch(() => { if (live) setReadError(true); });
+    return () => { live = false; unsubscribe(); };
   }, [retry]);
-  async function save(next: Diary) {
+  async function save(change: (latest: Diary) => Diary) {
     if (writing.current) return false;
     writing.current = true;
     try {
-      await AsyncStorage.setItem(key, JSON.stringify(next));
-      setData(next);
+      await changeDiary(change);
       return true;
     } catch {
       Alert.alert('记录保存失败', '请检查手机储存空间后重试');
       return false;
-    } finally {
-      writing.current = false;
-    }
+    } finally { writing.current = false; }
   }
   function close() {
     scanId.current++;
@@ -135,15 +119,22 @@ export function MealDiary({ date }: { date: string }) {
   }
   const entries = data?.days[day] || [];
   const mealEntries = entries.filter((e) => e.meal === meal);
-  function updateEntries(next: Entry[]) {
-    return data && save({ ...data, days: { ...data.days, [day]: next } });
+  function updateEntries(change: (items: Entry[]) => Entry[]) {
+    return save(latest => ({...latest,days:{...latest.days,[day]:change(latest.days[day] || [])}}));
   }
   async function addEntry() {
     const g = Number(grams);
     if (!food || !Number.isFinite(g) || g <= 0 || g > 10000)
       return Alert.alert('请填写有效的食用重量（克）');
-    if (await updateEntries([...entries, { id: id(), meal, food, grams: g }]))
+    const entry: Entry = {id:id(), meal, food, grams:g, sync:'pending'};
+    if (await updateEntries(items => [...items, entry])) {
       close();
+      void syncMeals();
+    }
+  }
+  async function retrySync(e: Entry) {
+    if (await updateEntries(items => items.map(row => row.id === e.id
+      ? {...row,sync:'pending',attempts:0,nextTry:0,error:undefined} : row))) void syncMeals();
   }
   async function addFood() {
     if (
@@ -166,7 +157,7 @@ export function MealDiary({ date }: { date: string }) {
       carb: Number(draft.carb),
       protein: Number(draft.protein),
     };
-    if (await save({ ...data, custom: [item, ...data.custom] })) {
+    if (await save(latest => ({ ...latest, custom: [item, ...latest.custom] }))) {
       setFood(item);
       setEditing(false);
       setQuery(item.name);
@@ -275,16 +266,19 @@ export function MealDiary({ date }: { date: string }) {
         <View key={e.id} style={s.row}>
           <Text style={{ flex: 1 }}>
             {e.food.name} · {e.grams} g · {fmt(energy(e))} kcal
+            {e.sync && <Text style={s.sub}>{'\n'}{e.sync === 'synced' ? '已同步训记' : e.sync === 'failed' ? '同步失败' : '等待同步训记'}{e.error ? ' · '+e.error : ''}</Text>}
           </Text>
+          {e.sync === 'failed' && <Button title="重试" onPress={() => retrySync(e)}/>}
           <Button
+            disabled={e.sync === 'pending'}
             title="移除"
             onPress={() =>
-              Alert.alert('移除这项食物？', e.food.name, [
+              Alert.alert('从 MyDaily 移除？', e.sync ? e.food.name+'（仅移除本地记录）' : e.food.name, [
                 { text: '取消' },
                 {
                   text: '移除',
                   onPress: () =>
-                    void updateEntries(entries.filter((x) => x.id !== e.id)),
+                    void updateEntries(items => items.filter((x) => x.id !== e.id)),
                 },
               ])
             }
@@ -368,10 +362,11 @@ export function MealDiary({ date }: { date: string }) {
                     value={grams}
                     onChangeText={setGrams}
                   />
+                  <Text style={s.sub}>{day} · {meal} · {food.name} · {grams || 0} g</Text>
                   <Button
                     active
                     title={
-                      '记入' +
+                      '保存并同步训记 · ' +
                       meal +
                       ' · ' +
                       fmt((food.kcal * (Number(grams) || 0)) / 100) +

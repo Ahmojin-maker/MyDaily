@@ -8,6 +8,7 @@ import threading
 import time
 from contextvars import ContextVar
 from datetime import date, timedelta
+from typing import Literal
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
@@ -74,6 +75,65 @@ def connection(request: Request):
     if not token_file.exists():
         raise HTTPException(404, "请从备份恢复连接或重新导入训记 Skill")
     return JSONResponse({"token":token_file.read_text()}, headers={"Cache-Control":"no-store"})
+
+
+class FoodLog(BaseModel):
+    entry_id: str = Field(pattern=r"^[a-zA-Z0-9-]{6,80}$")
+    day: date
+    meal: Literal["早餐", "午饭", "晚餐", "加餐", "练前餐", "练后餐"]
+    name: str = Field(min_length=1, max_length=200)
+    grams: float = Field(gt=0, le=10000)
+    kcal: float = Field(ge=0, le=1000)
+    fat: float = Field(ge=0, le=100)
+    carb: float = Field(ge=0, le=100)
+    protein: float = Field(ge=0, le=100)
+    uniquekey: str | None = Field(default=None, max_length=300)
+    dry_run: bool = False
+
+
+@owner.post("/food-log", include_in_schema=False)
+def sync_food_log(entry: FoodLog, request: Request):
+    check_owner(request)
+    scheme, _, token = request.headers.get("Authorization", "").partition(" ")
+    try:
+        if scheme.lower() != "bearer" or len(token) > 12000:
+            raise InvalidToken()
+        key = json.loads(cipher().decrypt(token.encode()))["diet"]
+    except (InvalidToken, ValueError, KeyError) as exc:
+        raise HTTPException(401, "请重新连接训记") from exc
+    meal_types = {"早餐":"morning", "午饭":"noon", "晚餐":"night", "加餐":"noon-added",
+                  "练前餐":"preworkout", "练后餐":"postworkout"}
+    # Use the same upstream record id even if a response was lost after a successful write.
+    record_id = "open:" + hashlib.sha256(("mydaily/" + entry.entry_id).encode()).hexdigest()[:16]
+    food = {"record_id":record_id, "date":entry.day.isoformat(), "meal_type":meal_types[entry.meal],
+            "name":entry.name, "amount":entry.grams, "unit":"g",
+            "ntr":{"cal":entry.kcal, "fat":entry.fat, "carb":entry.carb, "protein":entry.protein}}
+    if entry.uniquekey:
+        food["uniquekey"] = entry.uniquekey
+    payload = {"client_request_id":"mydaily-" + entry.entry_id, "dry_run":entry.dry_run, "foods":[food]}
+    try:
+        response = httpx.post("https://eatings.xunjiapp.cn/open/food/upsert_gzip", json=payload,
+                              headers={"Authorization":"Bearer " + key}, timeout=20)
+        if response.status_code == 429:
+            raise HTTPException(429, "训记限频，稍后重试")
+        response.raise_for_status()
+        result = response.json()
+        res = result.get("res")
+        if result.get("success") is not True or not isinstance(res, dict):
+            raise HTTPException(422, "训记未接受记录，请核对食物或授权")
+        records = ((res.get("day") or {}).get("foods") or {}).get("records", [])
+        if not any(r.get("record_id") == record_id for r in records) or (
+            not entry.dry_run and res.get("upserted") is not True
+        ):
+            raise HTTPException(502, "尚未确认训记保存结果")
+    except (httpx.HTTPError, ValueError) as exc:
+        raise HTTPException(502, "暂时无法连接训记") from exc
+    if not entry.dry_run:
+        with lock:
+            for idx in list(cache):
+                if idx[1] == "https://eatings.xunjiapp.cn/open/food/query_gzip":
+                    del cache[idx]
+    return {"record_id":record_id, "dry_run":entry.dry_run}
 
 
 async def authorize(request: Request, call_next):

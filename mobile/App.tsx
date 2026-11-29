@@ -11,6 +11,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { startMealSync } from './src/services/mealDiary';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { StatusBar } from 'expo-status-bar';
 import * as SystemUI from 'expo-system-ui';
@@ -87,6 +88,7 @@ function formatDateOffset(offsetDays: number): string {
 }
 
 function DashboardScreen() {
+  useEffect(startMealSync, []);
   const [dayOffset, setDayOffset] = useState<0 | -1>(0);
   const [activeTab, setActiveTab] = useState<NavTabKey>('today');
   const [systemLists, setSystemLists] = useState<{ id: string; title: string }[]>([]);

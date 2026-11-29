@@ -73,6 +73,7 @@ export async function searchXunjiFoods(keyword: string) {
   const result = await response.json();
   const found: {
     id: string;
+    uniquekey?: string;
     name: string;
     kcal: number;
     fat: number;
@@ -88,6 +89,7 @@ export async function searchXunjiFoods(keyword: string) {
       continue;
     const [kcal, fat, carb, protein] = values.map(Number);
     found.push({
+      uniquekey: row.uniquekey || undefined,
       id: 'xunji-' + (row.uniquekey || row.id || row.name),
       name: row.name,
       kcal,
