@@ -1,4 +1,4 @@
-export const APP_VERSION = '1.20.0';
+export const APP_VERSION = '1.20.1';
 
 export interface DevelopmentAttribution {
   platform: string;
@@ -16,6 +16,11 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG_HISTORY: ChangelogEntry[] = [
+  { version:'1.20.1', date:'2026-11-30',
+    development:[{platform:'Codex',model:'GPT-6',reasoning:'未提供',source:'当前会话系统身份；具体型号与推理强度未提供'}],
+    title:'整理设置分组与版本历史',
+    changes:["设置整理为连接、云同步、个性化、第三方接入、版本更新五个入口；后端地址与访问口令移至连接，iCloud 目录与密钥移至云同步，训记 Agent 连接移至第三方接入。", "版本更新页始终展示当前版本号、更新内容和开发模型；历史版本默认折叠，支持展开列表及逐版展开详情。", "按用户确认暂缓桌面名称修改与内置图标切换，个性化页保留默认外观展示与后续说明；连接口令默认隐藏并支持手动显示。", "本次属于设置界面整理，仅递增补丁版本；沿用 v1.20.0 功能版 IPA 构建，本补丁在 Expo 预览生效，下次功能版 IPA 一并带入。"],
+  },
   { version:'1.20.0', date:'2026-11-30',
     development:[{platform:'Codex',model:'GPT-6',reasoning:'未提供',source:'当前会话系统身份；具体型号与推理强度未提供'}],
     title:'订阅自定义周期与买断月均成本',
