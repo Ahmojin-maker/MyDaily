@@ -42,3 +42,7 @@ IPA 更新优先覆盖安装，保留本地缓存与用户数据。保持原始 
 2026-11-30 的 v1.20.2 首次手动构建（run 46407796278）在排队后返回 `The job was not acquired by Runner of type hosted even after multiple attempts`，并提示 macOS ARM 容量不足；没有进入代码编译。workflow_dispatch 现支持 runner 选项，默认仍为 macos-latest；遇到该明确容量错误可选标准 macos-26-intel。主机架构变化不改变 generic/platform=iOS 的设备 ARM64 目标。不要使用缺少 Xcode 26.4+ 的旧镜像（Expo SDK 58 最低要求），不要自动切到收费的大型 runner。
 
 镜像与要求来源：https://docs.github.com/en/actions/reference/runners/github-hosted-runners 、https://github.com/actions/runner-images/blob/main/images/macos/macos-26-Readme.md 、https://docs.expo.dev/versions/v58.0.0/ 。这里只修改打包基础设施，不修改 App/后端，因此保留 v1.20.2。
+
+## 2026-11-30：v1.22.0 本地备份取代自动云同步
+
+用户取消 MyDaily 云端数据库方案，选择本地存储与手动备份。App 不再启动 startCloudSync；设置的云同步入口替换为备份与恢复。已有 iCloud 同步代码和文件保留以便兼容排查，但不自动运行，不引入数据库、费用或新账号。备份采用 AES-GCM，密钥单独保存在 SecureStore 并由用户保存，恢复使用现有逐条合并与删除标记；不清空本地数据。详见 local-backup.md。

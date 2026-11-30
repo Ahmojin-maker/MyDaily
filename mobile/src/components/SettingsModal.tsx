@@ -22,7 +22,7 @@ import {
   CHANGELOG_HISTORY,
   type ChangelogEntry,
 } from '../version';
-import { CloudSyncPanel } from './CloudSyncPanel';
+import { LocalBackupPanel } from './LocalBackupPanel';
 import { XunjiConnection } from './XunjiConnection';
 import { KeyboardAwareSheet } from './KeyboardAwareSheet';
 import { SpringPressable } from './SpringPressable';
@@ -53,8 +53,8 @@ const sections: {
   },
   {
     key: 'cloud',
-    title: '云同步',
-    subtitle: 'iCloud 云盘、同步密钥与同步状态',
+    title: '备份与恢复',
+    subtitle: '导出加密文件、恢复本地数据',
     icon: 'cloud-outline',
   },
   {
@@ -384,7 +384,7 @@ export const SettingsModal: React.FC<Props> = ({
           ) : null}
         </View>
       ) : null}
-      {section === 'cloud' ? <CloudSyncPanel /> : null}
+      {section === 'cloud' ? <LocalBackupPanel /> : null}
       {section === 'personalization' ? <Personalization /> : null}
       {section === 'integrations' ? <XunjiConnection /> : null}
       {section === 'versions' ? <VersionUpdates /> : null}

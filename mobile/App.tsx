@@ -15,7 +15,6 @@ import {
 import { startMealSync } from './src/services/mealDiary';
 import AsyncStorage, { subscribeStorage } from './src/services/syncedStorage';
 import { hiddenLocalIds, normalizeHiddenLists, toggleHiddenList } from './src/services/reminderPreferences';
-import { startCloudSync } from './src/services/icloudSync';
 import { StatusBar } from 'expo-status-bar';
 import * as SystemUI from 'expo-system-ui';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
@@ -138,7 +137,6 @@ function useRequestGeneration() {
 }
 
 function DashboardScreen() {
-  useEffect(startCloudSync, []);
   useEffect(startMealSync, []);
   const [selectedDate, setSelectedDate] = useState(() => formatDateOffset(0));
   const [calendarOpen, setCalendarOpen] = useState(false);
