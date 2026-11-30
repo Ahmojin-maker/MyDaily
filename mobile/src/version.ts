@@ -1,4 +1,4 @@
-export const APP_VERSION = '1.17.8';
+export const APP_VERSION = '1.17.9';
 
 export interface DevelopmentAttribution {
   platform: string;
@@ -16,6 +16,22 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG_HISTORY: ChangelogEntry[] = [
+  {
+    version: '1.17.9',
+    date: '2026-11-30',
+    development: [
+      {
+        platform: 'Codex',
+        model: 'GPT-6.1 Sol',
+        reasoning: '未提供',
+        source: '当前会话模型标识；推理强度未暴露',
+      },
+    ],
+    title: '精简佳明页与展开睡眠指标',
+    changes: [
+      '首页昨晚睡眠指标默认展开；佳明页移除睡眠指标、运动记录、睡眠结构、日常步数与饮水卡片，热量恢复说明分行显示。',
+    ],
+  },
   {
     version: '1.17.8',
     date: '2026-11-30',

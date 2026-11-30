@@ -605,7 +605,7 @@ function DashboardScreen() {
 
             {/* 2.5 Garmin Morning Overnight Vitals Baseline Range Check */}
             <Animated.View entering={ENTER_SPRING(65)} layout={LAYOUT_SPRING}>
-              <OvernightStatusCard overnight={health?.overnight_status} compact />
+              <OvernightStatusCard overnight={health?.overnight_status} compact defaultExpanded />
             </Animated.View>
 
             {/* 3. "今天的重点" Card */}
@@ -957,7 +957,6 @@ function DashboardScreen() {
               date={dateStr}
               health={health}
               onRefreshHealth={() => loadAll(true)}
-              onOpenWorkoutDetail={(id) => setSelectedWorkoutId(id)}
             />
           </Animated.View>
         )}

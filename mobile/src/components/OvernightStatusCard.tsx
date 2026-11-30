@@ -15,6 +15,7 @@ import { SpringPressable } from './SpringPressable';
 interface Props {
   overnight?: GarminOvernightStatus | null;
   compact?: boolean;
+  defaultExpanded?: boolean;
 }
 
 function computeDotPercent(m: GarminOvernightMetric): number {
@@ -96,7 +97,13 @@ const MetricBarRow: React.FC<{ m: GarminOvernightMetric }> = ({ m }) => {
         <Text
           style={[
             styles.statusTagTxt,
-            { color: isUnknown ? '#A1A1AA' : m.is_outlier ? '#D97706' : '#059669' },
+            {
+              color: isUnknown
+                ? '#A1A1AA'
+                : m.is_outlier
+                  ? '#D97706'
+                  : '#059669',
+            },
           ]}
         >
           {m.status_text}
@@ -106,9 +113,13 @@ const MetricBarRow: React.FC<{ m: GarminOvernightMetric }> = ({ m }) => {
   );
 };
 
-export const OvernightStatusCard: React.FC<Props> = ({ overnight, compact = true }) => {
-  const [expanded, setExpanded] = useState(!compact);
-  const chevronRot = useSharedValue(compact ? 0 : 180);
+export const OvernightStatusCard: React.FC<Props> = ({
+  overnight,
+  compact = true,
+  defaultExpanded = false,
+}) => {
+  const [expanded, setExpanded] = useState(defaultExpanded || !compact);
+  const chevronRot = useSharedValue(defaultExpanded || !compact ? 180 : 0);
 
   useEffect(() => {
     chevronRot.value = withSpring(expanded ? 180 : 0, {
@@ -176,7 +187,9 @@ export const OvernightStatusCard: React.FC<Props> = ({ overnight, compact = true
             </Text>
             <Text style={styles.subtitle} numberOfLines={1}>
               {overnight.in_range_count}/{overnight.monitored_count} 项达标
-              {overnight.sleep_bb_change != null ? ` · 充能 +${overnight.sleep_bb_change}` : ''}
+              {overnight.sleep_bb_change != null
+                ? ` · 充能 +${overnight.sleep_bb_change}`
+                : ''}
               {overnight.tonight_sleep_need_text
                 ? ` · 今晚建议睡 ${overnight.tonight_sleep_need_text}`
                 : ''}
@@ -187,7 +200,9 @@ export const OvernightStatusCard: React.FC<Props> = ({ overnight, compact = true
         <View style={styles.rightWrap}>
           {overnight.readiness_score != null && (
             <View style={styles.readinessPill}>
-              <Text style={styles.readinessTxt}>准备度 {overnight.readiness_score}</Text>
+              <Text style={styles.readinessTxt}>
+                准备度 {overnight.readiness_score}
+              </Text>
             </View>
           )}
           {compact && (
