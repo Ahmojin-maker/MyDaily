@@ -1,3 +1,4 @@
+import { personalPrice } from './src/services/subscriptionBilling';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -373,7 +374,7 @@ function DashboardScreen() {
       list.push({
         kind: 'sub',
         time: sub.daysRemaining === 0 ? '今天' : `${sub.daysRemaining}天后`,
-        title: `💳 ${sub.name} 即将续费 (${sym}${sub.price})`,
+        title: `💳 ${sub.name} 即将续费 (${sym}${personalPrice(sub).toFixed(2)})`,
         sub: `续费日 ${sub.nextDateStr} · 如不再使用请及时取消自动扣费`,
       });
     }

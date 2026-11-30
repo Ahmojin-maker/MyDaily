@@ -2,6 +2,9 @@ import {
   CURRENCY_META,
   computeNextBilling,
   cycleLabel,
+  personalPrice,
+  participantCount,
+  validShareCount,
   validCustomCycle,
   validStartDate,
 } from './subscriptionBilling';
@@ -127,12 +130,17 @@ function serializeSubNotes(item: SubscriptionItem): string {
     cycle: item.cycle,
     cycleCount: item.cycleCount,
     cycleUnit: item.cycleUnit,
+    shareCount: item.shareCount,
     startDate: item.startDate,
     remindDaysBefore: item.remindDaysBefore,
     category: item.category,
     notes: item.notes || '',
   };
-  const humanLine = `分类：${CATEGORY_META[item.category]?.label || '其他'} · 周期：${cycleLabel(
+  const sharing =
+    participantCount(item) > 1
+      ? ` · ${participantCount(item)} 人合租（含自己） · 总额 ${CURRENCY_META[item.currency]?.symbol || '¥'}${item.price} · 本人分摊 ${personalPrice(item).toFixed(2)}`
+      : '';
+  const humanLine = `${sharing ? sharing.slice(3) + '\n' : ''}分类：${CATEGORY_META[item.category]?.label || '其他'} · 周期：${cycleLabel(
     item,
   )} · ${item.cycle === 'lifetime' ? '无需续费提醒' : `提前 ${item.remindDaysBefore} 天提醒`}${item.notes ? `\n备注：${item.notes}` : ''}`;
   return `${humanLine}\n${SUB_META_PREFIX}${JSON.stringify(meta)}${SUB_META_SUFFIX}`;
@@ -152,6 +160,7 @@ function parseSubFromNotes(
       !parsed ||
       !parsed.name ||
       !validStartDate(parsed.startDate) ||
+      !validShareCount(parsed) ||
       (parsed.cycle === 'custom' && !validCustomCycle(parsed))
     )
       return null;
@@ -163,6 +172,7 @@ function parseSubFromNotes(
       cycle: (parsed.cycle as BillingCycle) || 'monthly',
       cycleCount: parsed.cycleCount,
       cycleUnit: parsed.cycleUnit,
+      shareCount: parsed.shareCount,
       startDate: String(parsed.startDate || '2026-01-01'),
       remindDaysBefore: Number(parsed.remindDaysBefore ?? 3),
       category: (parsed.category as SubscriptionCategory) || 'other',
@@ -179,15 +189,16 @@ async function upsertSingleSubToICloud(
 ): Promise<string | null> {
   if (
     !validStartDate(item.startDate) ||
+    !validShareCount(item) ||
     (item.cycle === 'custom' && !validCustomCycle(item))
   )
-    throw new Error('日期或自定义周期无效，请编辑后重试');
+    throw new Error('日期、自定义周期或合租人数无效，请编辑后重试');
   const { nextDate } = computeNextBilling(item.startDate, item.cycle, item);
   if (!nextDate) {
     // Retain a non-due metadata record for existing iCloud Reminders backup users.
     // Mark completed and remove alarms; loadAndSyncSubscriptions reads these metadata records too.
     const fields = {
-      title: `🛍 ${item.name} 买断 (${CURRENCY_META[item.currency]?.symbol || '¥'}${item.price})`,
+      title: `🛍 ${item.name} 买断 (${CURRENCY_META[item.currency]?.symbol || '¥'}${personalPrice(item).toFixed(2)})`,
       notes: serializeSubNotes(item),
       completed: true,
       dueDate: undefined,
@@ -203,7 +214,7 @@ async function upsertSingleSubToICloud(
   }
   const sym = CURRENCY_META[item.currency]?.symbol || '¥';
   const cycLbl = cycleLabel(item);
-  const remTitle = `💳 ${item.name} 续费 (${sym}${item.price}/${cycLbl})`;
+  const remTitle = `💳 ${item.name} 续费 (${sym}${personalPrice(item).toFixed(2)}/${cycLbl})`;
   const remNotes = serializeSubNotes(item);
   const offsetMinutes = -Math.max(0, item.remindDaysBefore) * 24 * 60;
 
@@ -314,6 +325,7 @@ export async function saveSubscriptionItem(
   item: SubscriptionItem,
   currentList: SubscriptionItem[],
 ): Promise<{ items: SubscriptionItem[]; icloudSynced: boolean }> {
+  if (!validShareCount(item)) throw new Error('合租人数须为 1 到 999 的整数');
   let updatedItem = { ...item };
   let icloudSynced = false;
 
@@ -432,6 +444,7 @@ export async function importSubscriptionsFromICloudDrive(
       cycle: item.cycle || 'monthly',
       cycleCount: item.cycleCount,
       cycleUnit: item.cycleUnit,
+      shareCount: item.shareCount,
       startDate: item.startDate || new Date().toISOString().slice(0, 10),
       remindDaysBefore: Number(item.remindDaysBefore ?? 3),
       category: item.category || 'other',
@@ -439,9 +452,10 @@ export async function importSubscriptionsFromICloudDrive(
     };
     if (
       !validStartDate(cleanItem.startDate) ||
+      !validShareCount(cleanItem) ||
       (cleanItem.cycle === 'custom' && !validCustomCycle(cleanItem))
     )
-      throw new Error('导入文件中的日期或自定义周期无效');
+      throw new Error('导入文件中的日期、自定义周期或合租人数无效');
     const saved = await saveSubscriptionItem(cleanItem, working);
     working = saved.items;
   }

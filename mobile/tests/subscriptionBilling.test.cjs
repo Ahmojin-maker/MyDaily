@@ -1,7 +1,7 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),ts=require('../node_modules/typescript');
-const cache=new Map(), reminders=[];let raw=null;
+const cache=new Map(), reminders=[];let raw=null, fileText='';
 const calendar={EntityTypes:{REMINDER:'reminder'},SourceType:{CALDAV:'caldav'},requestRemindersPermissionsAsync:async()=>({granted:true}),getCalendarsAsync:async()=>[{id:'cal',title:'MyDaily 订阅管家',allowsModifications:true,source:{name:'iCloud',type:'caldav'}}],getRemindersAsync:async()=>reminders,getReminderAsync:async id=>reminders.find(r=>r.id===id),createReminderAsync:async(_,item)=>{const id='rem'+reminders.length;reminders.push({...item,id});return id;},updateReminderAsync:async(id,item)=>{Object.assign(reminders.find(r=>r.id===id),item);}};
-function load(file){file=path.resolve(file);if(cache.has(file))return cache.get(file).exports;const module={exports:{}};cache.set(file,module);const code=ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;function req(dep){if(dep==='./syncedStorage')return{__esModule:true,default:{getItem:async()=>raw,setItem:async(_,v)=>{raw=v;}},deletedSubscription:async()=>false};if(dep==='react-native')return{Platform:{OS:'ios'}};if(dep==='expo-calendar/legacy')return calendar;if(dep.startsWith('expo-'))return{};if(dep.startsWith('.'))return load(path.join(path.dirname(file),dep+'.ts'));throw Error(dep);}vm.runInNewContext(`(function(require,module,exports){${code}\n})`,{console,Date})(req,module,module.exports);return module.exports;}
+function load(file){file=path.resolve(file);if(cache.has(file))return cache.get(file).exports;const module={exports:{}};cache.set(file,module);const code=ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;function req(dep){if(dep==='./syncedStorage')return{__esModule:true,default:{getItem:async()=>raw,setItem:async(_,v)=>{raw=v;}},deletedSubscription:async()=>false};if(dep==='react-native')return{Platform:{OS:'ios'}};if(dep==='expo-calendar/legacy')return calendar;if(dep==='expo-document-picker')return{getDocumentAsync:async()=>({canceled:false,assets:[{uri:'mock.json'}]})};if(dep==='expo-file-system')return{Paths:{cache:'cache'},File:class{constructor(){this.uri='mock.json';}writeSync(text){fileText=text;}async text(){return fileText;}}};if(dep==='expo-sharing')return{shareAsync:async()=>{}};if(dep.startsWith('expo-'))return{};if(dep.startsWith('.'))return load(path.join(path.dirname(file),dep+'.ts'));throw Error(dep);}vm.runInNewContext(`(function(require,module,exports){${code}\n})`,{console,Date})(req,module,module.exports);return module.exports;}
 (async()=>{
  const billing=load('mobile/src/services/subscriptionBilling.ts'),sync=load('mobile/src/services/subscriptionSync.ts');
  const at=date=>new Date(date+'T12:00:00');
@@ -13,16 +13,36 @@ function load(file){file=path.resolve(file);if(cache.has(file))return cache.get(
  assert.equal(billing.validStartDate('2026-02-31'),false);assert.equal(billing.validCustomCycle({cycleCount:2.5,cycleUnit:'year'}),false);
  const base={id:'sub',name:'测试软件',price:240,currency:'CNY',cycle:'custom',cycleCount:2,cycleUnit:'year',startDate:'2026-01-31',remindDaysBefore:3,category:'other'};
  assert.equal(billing.toMonthlyCny(base),10);
+ assert.equal(billing.toMonthlyCny({...base,shareCount:4}),2.5);
+ assert.equal(billing.personalPrice({...base,price:100,shareCount:3}),100/3,'round only for display');
+ assert.equal(billing.toMonthlyCny({...base,cycle:'monthly',shareCount:4}),60);
+ assert.equal(billing.toMonthlyCny({...base,currency:'USD',shareCount:4}),18.125);
+ assert.equal(billing.participantCount(base),1,'old subscriptions remain solo');
+ for(const value of [0,-1,1.5,1000,NaN,Infinity,'4',null]) assert.equal(billing.validShareCount({shareCount:value}),false);
+ assert.equal(billing.validShareCount({shareCount:999}),true);
+ assert.equal(billing.cycleLabel(base),'每 2 年');
+ assert.equal(billing.cycleLabel({...base,cycleUnit:'month'}),'每 2 月');
+ assert.equal(billing.lifetimeAverage({price:120,shareCount:4,startDate:'2026-11-30'},at('2026-11-30')),30);
+ await assert.rejects(sync.saveSubscriptionItem({...base,shareCount:0},[]),/合租人数/);
+
  assert.equal(billing.toMonthlyCny({...base,cycleCount:4,cycleUnit:'month'}),60);
  assert.equal(billing.toMonthlyCny({...base,cycle:'lifetime'}),0);
  assert.equal(billing.computeNextBilling(base.startDate,'lifetime').nextDate,null);
  assert.equal(billing.lifetimeAverage({price:120,startDate:'2026-11-30'},at('2026-11-30')),120);
  assert.equal(billing.lifetimeAverage({price:120,startDate:'2027-01-01'},at('2026-11-30')),null);
  assert(Math.abs(billing.lifetimeAverage({price:120,startDate:'2025-11-30'},at('2026-11-30'))-10)<0.02);
- let saved=await sync.saveSubscriptionItem(base,[]);assert(reminders[0].dueDate instanceof Date);assert(reminders[0].notes.includes('"cycleCount":2'));
- raw=null;let restored=await sync.loadAndSyncSubscriptions();assert.equal(restored.items[0].cycleCount,2);assert.equal(restored.items[0].cycleUnit,'year');
+ let saved=await sync.saveSubscriptionItem({...base,shareCount:4},[]);assert(reminders[0].title.includes('60.00'));assert(reminders[0].notes.includes('4 人合租'));assert(reminders[0].dueDate instanceof Date);assert(reminders[0].notes.includes('"cycleCount":2'));
+ raw=null;let restored=await sync.loadAndSyncSubscriptions();assert.equal(restored.items[0].cycleCount,2);assert.equal(restored.items[0].cycleUnit,'year');assert.equal(restored.items[0].shareCount,4);assert.equal(restored.items[0].price,240);
  saved=await sync.saveSubscriptionItem({...saved.items[0],cycle:'lifetime'},saved.items);
  assert.equal(reminders[0].completed,true);assert.equal(reminders[0].alarms.length,0);
- raw=null;restored=await sync.loadAndSyncSubscriptions();assert.equal(restored.items[0].cycle,'lifetime','completed buyout metadata restores');
- console.log('PASS: multi-month/year cycles, leap/month-end anchoring, old dates, weekly DST-safe dates, lifetime averages, reminder conversion and iCloud metadata restore');
+ raw=null;restored=await sync.loadAndSyncSubscriptions();assert.equal(restored.items[0].cycle,'lifetime','completed buyout metadata restores');assert.equal(restored.items[0].shareCount,4);
+ saved=await sync.saveSubscriptionItem({...restored.items[0],shareCount:1,cycle:'monthly'},restored.items);assert.equal(reminders[0].completed,false);assert(reminders[0].title.includes('240.00'));
+ raw=null;restored=await sync.loadAndSyncSubscriptions();assert.equal(restored.items[0].shareCount,1);assert.equal(billing.toMonthlyCny(restored.items[0]),240);
+ await sync.exportSubscriptionsToICloudDrive([{...base,shareCount:4}]);
+ assert.equal(JSON.parse(fileText).subscriptions[0].shareCount,4);
+ let imported=await sync.importSubscriptionsFromICloudDrive([]);
+ assert.equal(imported.items[0].shareCount,4);assert.equal(imported.items[0].price,240);assert.equal(billing.toMonthlyCny(imported.items[0]),2.5);
+ fileText=JSON.stringify({subscriptions:[{...base,shareCount:2.5}]});
+ await assert.rejects(sync.importSubscriptionsFromICloudDrive([]),/合租人数/);
+ console.log('PASS: shared recurring/buyout costs, participant validation, solo conversion, metadata restoration, multi-month/year cycles, leap/month-end anchoring, old dates, weekly DST-safe dates, lifetime averages, reminder conversion and iCloud metadata restore');
 })().catch(e=>{console.error(e);process.exitCode=1;});

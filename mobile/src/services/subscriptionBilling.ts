@@ -60,7 +60,7 @@ export function cycleMonths(cycle: BillingCycle, options: Options = {}) {
 }
 export function cycleLabel(item: Pick<SubscriptionItem, 'cycle'> & Options) {
   return item.cycle === 'custom'
-    ? `每 ${item.cycleCount ?? 1} ${item.cycleUnit === 'year' ? '年' : '个月'}`
+    ? `每 ${item.cycleCount ?? 1} ${item.cycleUnit === 'year' ? '年' : '月'}`
     : (CYCLE_META[item.cycle]?.label ?? '每月');
 }
 function clamped(year: number, month: number, day: number, extra: number) {
@@ -115,20 +115,38 @@ export function computeNextBilling(
     daysRemaining: Math.round((civil(candidate) - today) / 86400000),
   };
 }
+type SharingOptions = Pick<SubscriptionItem, 'shareCount'>;
+export function validShareCount(item: SharingOptions) {
+  return (
+    item.shareCount === undefined ||
+    (Number.isInteger(item.shareCount) &&
+      item.shareCount >= 1 &&
+      item.shareCount <= 999)
+  );
+}
+export function participantCount(item: SharingOptions) {
+  return validShareCount(item) ? (item.shareCount ?? 1) : 1;
+}
+export function personalPrice(
+  item: Pick<SubscriptionItem, 'price' | 'shareCount'>,
+) {
+  return item.price / participantCount(item);
+}
 export function toMonthlyCny(item: SubscriptionItem) {
   if (item.cycle === 'lifetime') return 0;
-  const price = item.price * (CURRENCY_META[item.currency]?.toCny ?? 1);
+  const price =
+    personalPrice(item) * (CURRENCY_META[item.currency]?.toCny ?? 1);
   return item.cycle === 'weekly'
     ? (price * 52) / 12
     : price / cycleMonths(item.cycle, item);
 }
 export function lifetimeAverage(
-  item: Pick<SubscriptionItem, 'price' | 'startDate'>,
+  item: Pick<SubscriptionItem, 'price' | 'startDate' | 'shareCount'>,
   now = new Date(),
 ) {
   if (!validStartDate(item.startDate)) return null;
   const [y, m, d] = item.startDate.split('-').map(Number);
   const days = (civil(now) - Date.UTC(y, m - 1, d)) / 86400000;
   if (days < 0) return null;
-  return item.price / Math.max(1, days / (365.25 / 12));
+  return personalPrice(item) / Math.max(1, days / (365.25 / 12));
 }

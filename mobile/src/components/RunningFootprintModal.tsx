@@ -1,6 +1,7 @@
 import React, { useCallback, useMemo, useState } from 'react';
 import {
   Animated,
+  Easing,
   Modal,
   PanResponder,
   Pressable,
@@ -78,8 +79,8 @@ export const RunningFootprintModal: React.FC<Props> = ({
   const travel = Math.max(1, height * 0.57 + 22);
   const settle = useCallback((close: boolean) => {
     setCollapsed(close);
-    Animated.spring(progress, {
-      toValue: close ? 1 : 0, overshootClamping: true, useNativeDriver: false,
+    Animated.timing(progress, {
+      toValue: close ? 1 : 0, duration: 220, easing: Easing.out(Easing.cubic), useNativeDriver: false,
     }).start();
   }, [progress]);
   const drag = useMemo(() => {

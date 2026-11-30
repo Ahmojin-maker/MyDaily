@@ -30,6 +30,9 @@ import {
 } from '../services/subscriptionSync';
 import {
   cycleLabel,
+  personalPrice,
+  participantCount,
+  validShareCount,
   lifetimeAverage,
   validCustomCycle,
   validStartDate,
@@ -156,6 +159,9 @@ export const SubscriptionsView: React.FC<Props> = ({
   const [currency, setCurrency] = useState<SubscriptionCurrency>('CNY');
   const [cycle, setCycle] = useState<BillingCycle>('monthly');
   const [cycleCount, setCycleCount] = useState('2');
+  const [shareCount, setShareCount] = useState('2');
+  const [isShared, setIsShared] = useState(false);
+  const totalParticipants = isShared ? Number(shareCount) : 1;
   const [cycleUnit, setCycleUnit] = useState<'month' | 'year'>('month');
   const [startDate, setStartDate] = useState(todayStr());
   const [remindDays, setRemindDays] = useState<number>(3);
@@ -215,6 +221,8 @@ export const SubscriptionsView: React.FC<Props> = ({
     setCurrency('CNY');
     setCycle('monthly');
     setCycleCount('2');
+    setShareCount('2');
+    setIsShared(false);
     setCycleUnit('month');
     setStartDate(todayStr());
     setRemindDays(3);
@@ -231,6 +239,8 @@ export const SubscriptionsView: React.FC<Props> = ({
     setCurrency(item.currency);
     setCycle(item.cycle);
     setCycleCount(String(item.cycleCount ?? 2));
+    setShareCount(String(Math.max(2, participantCount(item))));
+    setIsShared(participantCount(item) > 1);
     setCycleUnit(item.cycleUnit ?? 'month');
     setStartDate(item.startDate);
     setRemindDays(item.remindDaysBefore);
@@ -260,6 +270,10 @@ export const SubscriptionsView: React.FC<Props> = ({
       Alert.alert('周期无效', '请填写 1 到 999 的整数，再选择月或年');
       return;
     }
+    if (!validShareCount({ shareCount: totalParticipants })) {
+      Alert.alert('合租人数无效', '请填写 1 到 999 的整数，人数包含你自己');
+      return;
+    }
     const cleanDate = startDate.trim();
 
     const subObj: SubscriptionItem = {
@@ -269,6 +283,7 @@ export const SubscriptionsView: React.FC<Props> = ({
       icloudReminderId: existingRemId || null,
       name: name.trim(),
       price: numPrice,
+      shareCount: totalParticipants,
       currency,
       cycle,
       cycleCount: cycle === 'custom' ? Number(cycleCount) : undefined,
@@ -510,10 +525,7 @@ export const SubscriptionsView: React.FC<Props> = ({
             sub.cycle === 'lifetime' ? lifetimeAverage(sub) : null;
 
           return (
-            <Animated.View
-              key={sub.id}
-              layout={LinearTransition.springify().damping(22).stiffness(260)}
-            >
+            <Animated.View key={sub.id} layout={LinearTransition.duration(180)}>
               <SpringPressable
                 style={styles.subCard}
                 scaleDown={0.982}
@@ -552,6 +564,12 @@ export const SubscriptionsView: React.FC<Props> = ({
                         : `平均每月 ${sym}${average.toFixed(2)}`
                       : `下次续费 ${sub.nextDateStr} · 提前 ${sub.remindDaysBefore} 天提醒`}
                   </Text>
+                  {participantCount(sub) > 1 ? (
+                    <Text style={styles.subStartLine}>
+                      {participantCount(sub)} 人合租 · 总额 {sym}
+                      {sub.price} · 右侧为本人分摊
+                    </Text>
+                  ) : null}
                   <Text style={styles.subStartLine}>
                     {sub.cycle === 'lifetime'
                       ? `买断于 ${sub.startDate} · 一次性付款`
@@ -562,7 +580,9 @@ export const SubscriptionsView: React.FC<Props> = ({
                 <View style={styles.subRightCol}>
                   <Text style={styles.subPriceTxt}>
                     {sym}
-                    {sub.price}
+                    {participantCount(sub) > 1
+                      ? personalPrice(sub).toFixed(2)
+                      : sub.price}
                   </Text>
                   <View
                     style={[
@@ -676,7 +696,9 @@ export const SubscriptionsView: React.FC<Props> = ({
           {/* Price + Currency (CNY / USD / HKD / JPY) */}
           <View style={{ flexDirection: 'row', gap: 10 }}>
             <View style={{ flex: 0.95 }}>
-              <Text style={styles.fieldLabel}>{cycle === 'lifetime' ? '买断金额' : '每个订阅周期的金额'}</Text>
+              <Text style={styles.fieldLabel}>
+                {cycle === 'lifetime' ? '买断总金额' : '每周期总金额'}
+              </Text>
               <TextInput
                 style={[styles.input, { marginTop: 5 }]}
                 value={price}
@@ -713,6 +735,59 @@ export const SubscriptionsView: React.FC<Props> = ({
               </View>
             </View>
           </View>
+
+          <Text style={styles.fieldLabel}>费用分摊</Text>
+          <View style={styles.chipWrapGrid}>
+            {(
+              [
+                ['1', '独享'],
+                ['2', '合租'],
+              ] as const
+            ).map(([count, label]) => {
+              const active = count === '1' ? !isShared : isShared;
+              return (
+                <SpringPressable
+                  key={count}
+                  style={[styles.optionPill, active && styles.optionPillDark]}
+                  onPress={() => setIsShared(count !== '1')}
+                >
+                  <Text
+                    style={[
+                      styles.optionPillTxt,
+                      active && { color: '#FFFFFF' },
+                    ]}
+                  >
+                    {label}
+                  </Text>
+                </SpringPressable>
+              );
+            })}
+          </View>
+          {isShared ? (
+            <View style={{ gap: 8 }}>
+              <Text style={styles.fieldLabel}>总人数（包含自己）</Text>
+              <TextInput
+                style={styles.input}
+                accessibilityLabel="合租总人数（包含自己）"
+                value={shareCount}
+                onChangeText={setShareCount}
+                keyboardType="number-pad"
+                maxLength={3}
+                placeholder="例如 4"
+              />
+              <Text style={styles.subStartLine}>
+                {validShareCount({ shareCount: totalParticipants }) &&
+                price.trim() !== '' &&
+                Number.isFinite(Number(price.replace(',', '.'))) &&
+                Number(price.replace(',', '.')) >= 0
+                  ? `每人分摊 ${CURRENCY_META[currency].symbol}${personalPrice({ price: Number(price.replace(',', '.')), shareCount: totalParticipants }).toFixed(2)} / ${cycle === 'lifetime' ? '一次买断' : cycleLabel({ cycle, cycleCount: Number(cycleCount), cycleUnit })}`
+                  : '请输入有效总金额和整数人数'}
+              </Text>
+            </View>
+          ) : null}
+          <Text style={styles.subStartLine}>
+            金额填写整份价格，月度预算、提醒及买断平均月成本按你的份额计算。
+          </Text>
 
           {/* Category Selection */}
           <Text style={styles.fieldLabel}>分类类型</Text>
@@ -800,7 +875,7 @@ export const SubscriptionsView: React.FC<Props> = ({
                       cycleUnit === unit && { color: '#FFF' },
                     ]}
                   >
-                    {unit === 'month' ? '个月' : '年'}
+                    {unit === 'month' ? '月' : '年'}
                   </Text>
                 </SpringPressable>
               ))}
@@ -832,10 +907,16 @@ export const SubscriptionsView: React.FC<Props> = ({
                 {cycle === 'lifetime'
                   ? (() => {
                       const avg = lifetimeAverage({
-                        price: Number(price),
+                        price: Number(price.replace(',', '.')),
                         startDate,
+                        shareCount: totalParticipants,
                       });
-                      return Number.isFinite(Number(price)) && avg !== null
+                      return validShareCount({
+                        shareCount: totalParticipants,
+                      }) &&
+                        price.trim() !== '' &&
+                        Number.isFinite(Number(price.replace(',', '.'))) &&
+                        avg !== null
                         ? `${CURRENCY_META[currency].symbol}${avg.toFixed(2)}`
                         : '--';
                     })()

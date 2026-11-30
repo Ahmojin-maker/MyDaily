@@ -177,7 +177,7 @@ export const KeyboardAwareSheet: React.FC<Props> = ({
           }}
         />
         <Animated.View
-          entering={SlideInDown.springify().damping(26).stiffness(300)}
+          entering={SlideInDown.duration(220).easing(Easing.out(Easing.cubic))}
           style={[
             styles.sheet,
             {

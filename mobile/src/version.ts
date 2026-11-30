@@ -1,4 +1,4 @@
-export const APP_VERSION = '1.20.2';
+export const APP_VERSION = '1.21.0';
 
 export interface DevelopmentAttribution {
   platform: string;
@@ -16,6 +16,7 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG_HISTORY: ChangelogEntry[] = [
+  {"version": "1.21.0", "date": "2026-11-30", "title": "订阅合租分摊与简洁弹窗动画", "development": [{"platform": "Codex", "model": "GPT-6", "reasoning": "未提供", "source": "当前会话系统身份；具体型号与推理强度未提供"}], "changes": ["订阅新增合租：按包含自己在内的总人数均摊整份价格，可编辑独享与合租；月度折算、分类预算、续费提醒和买断平均月成本均按本人份额计算。", "合租人数与原始总金额随加密云盘、提醒事项备注及 JSON 备份保存；旧订阅默认独享，支持 1 至 999 人且严格校验整数人数。", "自定义月／年周期的单位“个月”改为“月”。", "设置及所有共用编辑弹窗改为 220ms 无回弹滑入；地图底部面板与订阅列表调整同样去除弹簧回弹。", "本功能版本按规则构建未签名 IPA，应用标识及本机数据保持，使用原签名团队覆盖安装。"]},
   { version:'1.20.2',date:'2026-11-30',title:'修复文件夹选择窗口与授权线程',development:[{platform:'Codex',model:'GPT-6',reasoning:'未提供',source:'当前会话系统身份；具体型号与推理强度未提供'}],changes:["针对目录选择页“打开”无响应：原生选择器改用独立 UIWindow 承载，隔离 React Native 设置弹窗的展示与关闭生命周期。", "目录安全范围访问与书签生成全部转至后台，在访问文件提供器前关闭选择器并恢复原窗口；取消、错误与关闭回调保持只完成一次。", "补充原位文档访问声明；独立包缺少目录原生接口时明确提示覆盖安装，不再静默退回旧选择器。", "按本次明确要求手动构建 v1.20.2 修复 IPA，包含 v1.20.1 的设置分组与版本历史整理；应用标识不变，沿用原签名覆盖安装。真机文件提供器行为仍需安装后复测。"]},
   { version:'1.20.1', date:'2026-11-30',
     development:[{platform:'Codex',model:'GPT-6',reasoning:'未提供',source:'当前会话系统身份；具体型号与推理强度未提供'}],

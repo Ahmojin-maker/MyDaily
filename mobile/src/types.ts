@@ -413,6 +413,7 @@ export interface SubscriptionItem {
   cycle: BillingCycle;
   cycleCount?: number;
   cycleUnit?: 'month' | 'year';
+  shareCount?: number; // Total participants including yourself; absent means solo.
   startDate: string; // YYYY-MM-DD
   remindDaysBefore: number;
   category: SubscriptionCategory;
