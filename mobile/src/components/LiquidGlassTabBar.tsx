@@ -185,7 +185,7 @@ export const LiquidGlassTabBar: React.FC<Props> = ({
   }));
 
   const handleSelect = (key: NavTabKey) => {
-    if (key !== activeTab) {
+    if (key !== activeTab || key === 'run') {
       Haptics.selectionAsync().catch(() => {});
       onSelectTab(key);
     }

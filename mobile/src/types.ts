@@ -149,6 +149,9 @@ export interface GarminHydration {
 }
 
 export interface GarminGearItem {
+  sport?: 'running' | 'cycling' | null;
+  image_uri?: string;
+  dominant_color?: string;
   uuid: string;
   name: string;
   type: string;

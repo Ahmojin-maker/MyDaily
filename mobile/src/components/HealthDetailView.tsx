@@ -213,7 +213,6 @@ export const HealthDetailView: React.FC<Props> = ({
     training_recovery: rec,
     race_predictions: race,
     hydration,
-    gear,
   } = health;
 
   const workoutsList =
@@ -434,45 +433,6 @@ export const HealthDetailView: React.FC<Props> = ({
               💦 运动出汗流失：{hydration.sweat_loss_ml} ml
             </Text>
           </View>
-        </View>
-      )}
-
-      {/* 6. Running Shoes / Gear Lifespan */}
-      {gear && gear.length > 0 && (
-        <View style={styles.card}>
-          <View style={styles.titleRow}>
-            <Ionicons name="footsteps" size={18} color="#EC4899" />
-            <Text style={styles.cardTitle}>跑鞋与装备寿命追踪</Text>
-          </View>
-          {gear.map((g, i) => {
-            const pct = g.percent_used ?? 0;
-            const nearLimit = pct >= 80;
-            return (
-              <View key={g.uuid || String(i)} style={{ gap: 6, marginTop: i > 0 ? 12 : 0 }}>
-                <View style={styles.legendRow}>
-                  <Text style={styles.gearNameTxt}>👟 {g.name}</Text>
-                  <Text style={[styles.gearKmTxt, nearLimit && { color: '#D97706' }]}>
-                    {g.distance_km} / {g.max_km ?? '--'} km ({pct}%)
-                  </Text>
-                </View>
-                <View style={styles.progressTrack}>
-                  <View
-                    style={[
-                      styles.progressFill,
-                      {
-                        width: `${pct}%`,
-                        backgroundColor: nearLimit ? '#F59E0B' : '#EC4899',
-                      },
-                    ]}
-                  />
-                </View>
-                <Text style={styles.footnote}>
-                  已陪伴你完成 {g.activities_count} 次训练
-                  {nearLimit ? ' · 里程已超 80%，留意中底缓震衰减保护膝盖' : ''}
-                </Text>
-              </View>
-            );
-          })}
         </View>
       )}
 
@@ -871,16 +831,8 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: '#0284C7',
   },
-  gearNameTxt: {
-    fontSize: 13.5,
-    fontWeight: '700',
-    color: '#18181B',
-  },
-  gearKmTxt: {
-    fontSize: 12.5,
-    fontWeight: '700',
-    color: '#52525B',
-  },
+
+
   sleepHeadline: {
     fontSize: 18,
     fontWeight: '700',

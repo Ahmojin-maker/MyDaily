@@ -11,11 +11,13 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as ImagePicker from 'expo-image-picker';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
-import type { GarminRunningHubData, RunningMonthSummary } from '../types';
+import type { GarminRunningHubData, RunningMonthSummary, GarminGearItem } from '../types';
+import { GearCard } from './GearCard';
 import { RunningFootprintModal } from './RunningFootprintModal';
 import { SpringPressable } from './SpringPressable';
 
 interface Props {
+  gear?: GarminGearItem[];
   sport?: 'running' | 'cycling';
   hub: GarminRunningHubData | null;
   loading: boolean;
@@ -32,6 +34,7 @@ function heatCellColor(km: number, peak: number): string {
 export const RunningHubView: React.FC<Props> = ({
   hub,
   sport = 'running',
+  gear = [],
   loading,
   onOpenWorkoutDetail,
 }) => {
@@ -413,6 +416,8 @@ export const RunningHubView: React.FC<Props> = ({
           </SpringPressable>
         )) : <Text style={styles.sectionHint}>暂无已同步的佳明个人纪录</Text>}
       </View>
+
+      <GearCard items={gear} sport={sport}/>
 
       {/* Full-Screen Unlocked Cities Map Diary Modal */}
       <RunningFootprintModal

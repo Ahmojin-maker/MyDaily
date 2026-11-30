@@ -816,6 +816,12 @@ def fetch_daily_health(client: Garmin, target_date: str | None = None) -> dict[s
                     }
                 )
 
+    # Prefer v2 gear metadata, including uploaded images and equipment categories.
+    from gear_service import fetch_gear
+    current_gear, _ = _safe_call("gear_v2", fetch_gear, client)
+    if isinstance(current_gear, list):
+        gear_items = current_gear
+
     # --- 1. Parse Sleep & Naps ---
     sleep_dto = sleep_raw.get("dailySleepDTO") or {}
     sleep_seconds = sleep_dto.get("sleepTimeSeconds")

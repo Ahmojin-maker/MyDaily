@@ -917,7 +917,16 @@ function DashboardScreen() {
 
         {activeTab === 'run' && (
           <Animated.View key={sport} entering={ENTER_SPRING(0)} layout={LAYOUT_SPRING}>
+            <View style={[styles.todoSegmentBar,{marginBottom:12}]}>
+              {(['running','cycling'] as const).map(value => (
+                <Pressable key={value} accessibilityRole="button" accessibilityState={{selected:sport === value}}
+                  style={[styles.todoSegmentBtn,sport === value && styles.todoSegmentBtnActive]} onPress={() => setSport(value)}>
+                  <Text style={[styles.todoSegmentTxt,sport === value && styles.todoSegmentTxtActive]}>{value === 'running' ? '跑步' : '骑行'}</Text>
+                </Pressable>
+              ))}
+            </View>
             <RunningHubView
+              gear={health?.gear}
               sport={sport}
               hub={sport === 'running' ? runningHub : cyclingHub}
               loading={sport === 'running' ? runningHubLoading : cyclingLoading}
