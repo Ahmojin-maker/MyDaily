@@ -211,7 +211,6 @@ export const HealthDetailView: React.FC<Props> = ({
     activity,
     body,
     training_recovery: rec,
-    race_predictions: race,
     hydration,
   } = health;
 
@@ -357,42 +356,6 @@ export const HealthDetailView: React.FC<Props> = ({
           ))
         )}
       </View>
-
-      {/* 4. Race Time Predictions (5K / 10K / Half / Marathon) */}
-      {race && (race.time_5k || race.time_10k) && (
-        <View style={styles.card}>
-          <View style={styles.titleRow}>
-            <Ionicons name="trophy" size={18} color="#F59E0B" />
-            <Text style={styles.cardTitle}>跑步完赛成绩预测</Text>
-            {body?.vo2max != null && (
-              <View style={styles.scoreBadge}>
-                <Text style={styles.scoreBadgeTxt}>VO2Max {body.vo2max}</Text>
-              </View>
-            )}
-          </View>
-          <View style={styles.statGrid}>
-            <View style={styles.statBox}>
-              <Text style={styles.raceVal}>{race.time_5k || '--'}</Text>
-              <Text style={styles.statLbl}>5 公里</Text>
-            </View>
-            <View style={styles.statBox}>
-              <Text style={styles.raceVal}>{race.time_10k || '--'}</Text>
-              <Text style={styles.statLbl}>10 公里</Text>
-            </View>
-            <View style={styles.statBox}>
-              <Text style={styles.raceVal}>{race.time_half || '--'}</Text>
-              <Text style={styles.statLbl}>半程马拉松</Text>
-            </View>
-            <View style={styles.statBox}>
-              <Text style={styles.raceVal}>{race.time_full || '--'}</Text>
-              <Text style={styles.statLbl}>全程马拉松</Text>
-            </View>
-          </View>
-          <Text style={styles.footnote}>
-            减脂期随着体重下降与心肺提升，你的预测完赛用时会持续缩短！
-          </Text>
-        </View>
-      )}
 
       {/* 5. Hydration & Sweat Loss Tracker + Quick Add */}
       {hydration && (
@@ -800,11 +763,7 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: '#18181B',
   },
-  raceVal: {
-    fontSize: 16,
-    fontWeight: '800',
-    color: '#18181B',
-  },
+
   statLbl: {
     fontSize: 11,
     color: '#71717A',

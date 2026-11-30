@@ -926,6 +926,8 @@ function DashboardScreen() {
               ))}
             </View>
             {sport === 'strength' ? <StrengthHubView refreshing={refreshing} onOpenWorkoutDetail={setSelectedWorkoutId}/> : <RunningHubView
+              predictions={health?.race_predictions}
+              vo2max={health?.body?.vo2max}
               gear={health?.gear}
               sport={sport}
               hub={sport === 'running' ? runningHub : cyclingHub}

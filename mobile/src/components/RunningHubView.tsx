@@ -11,12 +11,14 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as ImagePicker from 'expo-image-picker';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
-import type { GarminRunningHubData, RunningMonthSummary, GarminGearItem } from '../types';
+import type { GarminRunningHubData, RunningMonthSummary, GarminGearItem, GarminRacePredictions } from '../types';
 import { GearCard } from './GearCard';
 import { RunningFootprintModal } from './RunningFootprintModal';
 import { SpringPressable } from './SpringPressable';
 
 interface Props {
+  predictions?: GarminRacePredictions | null;
+  vo2max?: number | null;
   gear?: GarminGearItem[];
   sport?: 'running' | 'cycling';
   hub: GarminRunningHubData | null;
@@ -33,6 +35,8 @@ function heatCellColor(km: number, peak: number): string {
 
 export const RunningHubView: React.FC<Props> = ({
   hub,
+  predictions,
+  vo2max,
   sport = 'running',
   gear = [],
   loading,
@@ -40,6 +44,7 @@ export const RunningHubView: React.FC<Props> = ({
 }) => {
   const cycling = sport === 'cycling';
   const label = cycling ? '骑行' : '跑步';
+  const [showPredictions, setShowPredictions] = useState(false);
   const [gridWidth, setGridWidth] = useState(0);
   const cellSize = Math.max(0, Math.floor((gridWidth - 6 * 3) / 7));
   const [selectedMonthIdx, setSelectedMonthIdx] = useState<number>(0);
@@ -332,6 +337,40 @@ export const RunningHubView: React.FC<Props> = ({
         </View>
       </View>
 
+      <View style={styles.monthSectionCard}>
+        <Text style={styles.sectionTitle}>我的最佳成绩</Text>
+        {!cycling && <View style={{flexDirection:'row',backgroundColor:'#F1F5F9',borderRadius:12,padding:4}}>
+          {[false,true].map(predict=><Pressable key={String(predict)} accessibilityRole="button"
+            accessibilityState={{selected:showPredictions===predict}} onPress={()=>setShowPredictions(predict)}
+            style={{flex:1,paddingVertical:9,borderRadius:9,alignItems:'center',backgroundColor:showPredictions===predict?'#D1FAE5':'transparent'}}>
+            <Text style={{fontWeight:'600',color:showPredictions===predict?'#047857':'#64748B'}}>{predict ? '成绩预测' : '目前最佳成绩'}</Text>
+          </Pressable>)}
+        </View>}
+        {!cycling && showPredictions ? <View style={{gap:12}}>
+          {vo2max != null && <Text style={styles.sectionHint}>佳明 VO₂Max {vo2max}</Text>}
+          <View style={{flexDirection:'row',flexWrap:'wrap',gap:10}}>
+            {[
+              ['5 公里',predictions?.time_5k],
+              ['10 公里',predictions?.time_10k],
+              ['半程马拉松',predictions?.time_half],
+              ['全程马拉松',predictions?.time_full],
+            ].map(([distance,time])=><View key={distance} style={{width:'47%',borderRadius:12,padding:12,backgroundColor:'#F5F8FA',gap:6}}>
+              <Text style={{fontSize:22,fontWeight:'700',color:'#0369A1'}}>{time || '—'}</Text>
+              <Text style={styles.sectionHint}>{distance}</Text>
+            </View>)}
+          </View>
+          <Text style={styles.sectionHint}>佳明根据当前体能预测的完赛用时</Text>
+        </View> : <>
+        {hub.records?.length ? hub.records.map(r => (
+          <SpringPressable key={r.label} style={styles.runItemRow} onPress={() => onOpenWorkoutDetail(r.activity_id)}>
+            <Text style={[styles.runNameTxt,{flex:1}]}>{r.label}</Text>
+            <Text style={styles.runDistBig}>{r.result}</Text>
+            <Ionicons name="chevron-forward" size={16} color="#64748B" />
+          </SpringPressable>
+        )) : <Text style={styles.sectionHint}>暂无已同步的佳明个人纪录</Text>}
+        </>}
+      </View>
+
       {/* 2. Sigma Side-by-Side Bento: 本周运动 + X月回顾 热力矩阵 */}
       <View style={styles.bentoPairRow}>
         {/* Left: 本周运动 Bar Chart */}
@@ -404,17 +443,6 @@ export const RunningHubView: React.FC<Props> = ({
             ))}
           </View>
         </Pressable>
-      </View>
-
-      <View style={styles.monthSectionCard}>
-        <Text style={styles.sectionTitle}>我的最佳成绩</Text>
-        {hub.records?.length ? hub.records.map(r => (
-          <SpringPressable key={r.label} style={styles.runItemRow} onPress={() => onOpenWorkoutDetail(r.activity_id)}>
-            <Text style={[styles.runNameTxt,{flex:1}]}>{r.label}</Text>
-            <Text style={styles.runDistBig}>{r.result}</Text>
-            <Ionicons name="chevron-forward" size={16} color="#64748B" />
-          </SpringPressable>
-        )) : <Text style={styles.sectionHint}>暂无已同步的佳明个人纪录</Text>}
       </View>
 
       <GearCard items={gear} sport={sport}/>
