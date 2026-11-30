@@ -87,26 +87,21 @@ function formatDateOffset(offsetDays: number): string {
   return `${y}-${m}-${d}`;
 }
 
-function DashboardScreen() {
-  useEffect(startMealSync, []);
-  const [dayOffset, setDayOffset] = useState<0 | -1>(0);
-  const [activeTab, setActiveTab] = useState<NavTabKey>('today');
-  const [systemLists, setSystemLists] = useState<{ id: string; title: string }[]>([]);
+function useHiddenLists(storageKey: string) {
   const [hiddenLists, setHiddenLists] = useState<string[] | null>(null);
-  const [manageLists, setManageLists] = useState(false);
   const [savingLists, setSavingLists] = useState(false);
   useEffect(() => {
-    AsyncStorage.getItem(HIDDEN_LISTS_KEY).then(raw => {
+    AsyncStorage.getItem(storageKey).then(raw => {
       const ids: unknown = raw ? JSON.parse(raw) : [];
       setHiddenLists(Array.isArray(ids) ? ids.filter(id => typeof id === 'string') : []);
     }).catch(() => setHiddenLists([]));
-  }, []);
+  }, [storageKey]);
   async function toggleList(id: string) {
     if (!hiddenLists || savingLists) return;
     const next = hiddenLists.includes(id) ? hiddenLists.filter(key => key !== id) : [...hiddenLists, id];
     setSavingLists(true);
     try {
-      await AsyncStorage.setItem(HIDDEN_LISTS_KEY, JSON.stringify(next));
+      await AsyncStorage.setItem(storageKey, JSON.stringify(next));
       setHiddenLists(next);
     } catch {
       Alert.alert('未能保存文件夹设置', '请重试。');
@@ -114,6 +109,22 @@ function DashboardScreen() {
       setSavingLists(false);
     }
   }
+  return {hiddenLists, savingLists, toggleList};
+}
+
+function reminderListId(r: AppleReminderItem) {
+  return r.list_id || r.list_title || '提醒事项';
+}
+
+function DashboardScreen() {
+  useEffect(startMealSync, []);
+  const [dayOffset, setDayOffset] = useState<0 | -1>(0);
+  const [activeTab, setActiveTab] = useState<NavTabKey>('today');
+  const [systemLists, setSystemLists] = useState<{ id: string; title: string }[]>([]);
+  const [manageLists, setManageLists] = useState(false);
+  const [manageFocus, setManageFocus] = useState(false);
+  const {hiddenLists, savingLists, toggleList} = useHiddenLists(HIDDEN_LISTS_KEY);
+  const focusLists = useHiddenLists('mydaily.hiddenFocusReminderListIds');
   const [collapsedLists, setCollapsedLists] = useState<Record<string, boolean>>({});
   const [todoSubMode, setTodoSubMode] = useState<'reminders' | 'voice'>('reminders');
 
@@ -309,7 +320,7 @@ function DashboardScreen() {
   }, [subscriptions]);
 
   const priorityItems = useMemo(() => {
-    const incompleteRems = reminders.filter((r) => !r.completed);
+    const incompleteRems = reminders.filter((r) => !r.completed && focusLists.hiddenLists !== null && !focusLists.hiddenLists.includes(reminderListId(r)));
     const list: Array<
       | { kind: 'event'; time: string; title: string; sub: string; raw: AppleEventItem }
       | { kind: 'reminder'; time: string; title: string; sub: string; raw: AppleReminderItem }
@@ -345,7 +356,7 @@ function DashboardScreen() {
       });
     }
     return list.slice(0, 5);
-  }, [events, reminders, upcomingAlertSubs]);
+  }, [events, reminders, upcomingAlertSubs, focusLists.hiddenLists]);
 
   const timelineBlocks = useMemo(() => {
     const blocks: Array<{
@@ -421,7 +432,7 @@ function DashboardScreen() {
 
   const reminderLists = new Map<string, typeof reminders>();
   for (const reminder of reminders) {
-    const key = reminder.list_id || reminder.list_title || '提醒事项';
+    const key = reminderListId(reminder);
     const list = reminderLists.get(key) || [];
     list.push(reminder);
     reminderLists.set(key, list);
@@ -597,14 +608,34 @@ function DashboardScreen() {
             >
               <View style={styles.cardHeaderRow}>
                 <Text style={styles.sectionTitle}>今天的重点</Text>
+                <Pressable accessibilityRole="button" accessibilityState={{expanded: manageFocus}} hitSlop={6}
+                  onPress={() => setManageFocus(v => !v)}>
+                  <Text style={{color:'#0369A1',fontWeight:'600'}}>{manageFocus ? '完成' : '筛选待办'}</Text>
+                </Pressable>
                 <Text style={styles.updatedTimeTxt}>
                   {brief?.generated_at ? `${brief.generated_at} 更新` : dateStr.slice(5)}
                 </Text>
               </View>
 
-              <Text style={styles.overviewSentence}>
-                {brief?.highlight_overview || '结合佳明身体电量合理分配今日日程与待办'}
-              </Text>
+              {manageFocus && <View style={{gap:6}}>
+                <Text style={styles.updatedTimeTxt}>勾选要在「今天的重点」显示的待办文件夹</Text>
+                {!folderNames.size && <Text style={styles.updatedTimeTxt}>暂无已读取的待办文件夹</Text>}
+                {Array.from(folderNames, ([id,title]) => {
+                  const shown = !focusLists.hiddenLists?.includes(id);
+                  return <Pressable key={id} accessibilityRole="switch" accessibilityState={{checked:shown}}
+                    disabled={!focusLists.hiddenLists || focusLists.savingLists}
+                    onPress={() => focusLists.toggleList(id)} style={styles.todoCard}>
+                    <Ionicons name={shown ? 'checkmark-circle' : 'ellipse-outline'} size={22} color={shown ? '#059669' : '#71717A'} />
+                    <Text style={styles.todoCardTitle}>{title}</Text>
+                  </Pressable>;
+                })}
+              </View>}
+
+              {focusLists.hiddenLists?.length === 0 && (
+                <Text style={styles.overviewSentence}>
+                  {brief?.highlight_overview || '结合佳明身体电量合理分配今日日程与待办'}
+                </Text>
+              )}
 
               {priorityItems.length === 0 ? (
                 <SpringPressable
