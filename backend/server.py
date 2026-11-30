@@ -50,7 +50,7 @@ async def lifespan(app: FastAPI):
         yield
 
 
-app = FastAPI(title="MyDaily Personal Backend", version="1.16.0", lifespan=lifespan)
+app = FastAPI(title="MyDaily Personal Backend", version="1.17.0", lifespan=lifespan)
 app.include_router(xunji_agent.owner)
 app.include_router(xunji_agent.reads)
 app.mount("/mcp", xunji_agent.mcp.streamable_http_app())
@@ -59,7 +59,7 @@ app.middleware("http")(xunji_agent.authorize)
 
 @app.get("/agent/openapi.json", include_in_schema=False)
 def agent_schema(request: Request):
-    schema = get_openapi(title="MyDaily 训记只读接口", version="1.16.0", routes=xunji_agent.reads.routes)
+    schema = get_openapi(title="MyDaily 训记只读接口", version="1.17.0", routes=xunji_agent.reads.routes)
     schema["servers"] = [{"url": str(request.base_url).rstrip("/")}]
     schema.setdefault("components", {})["securitySchemes"] = {"AgentToken": {"type":"http","scheme":"bearer"}}
     schema["security"] = [{"AgentToken":[]}]
@@ -154,7 +154,7 @@ def ping(request: Request) -> dict[str, Any]:
     return {
         "ok": True,
         "service": "MyDaily Backend",
-        "version": "1.16.0",
+        "version": "1.17.0",
         "auth_required": bool(expected),
         "token_valid": token_ok,
         "server_time": datetime.now(CN_TZ).strftime("%Y-%m-%d %H:%M:%S"),

@@ -9,6 +9,11 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import type { GarminStrengthHubData } from '../types';
+import {
+  StrengthOverview,
+  MuscleDistribution,
+  StrengthRecords,
+} from './StrengthAnalytics';
 import { fetchGarminStrengthHub } from '../services/api';
 
 export function StrengthHubView({
@@ -19,6 +24,7 @@ export function StrengthHubView({
   refreshing?: boolean;
 }) {
   const [data, setData] = useState<GarminStrengthHubData | null>(null);
+  const [showRecords, setShowRecords] = useState(false);
   const [month, setMonth] = useState<string | null>(null);
   const [message, setMessage] = useState('');
   const [loading, setLoading] = useState(true);
@@ -67,8 +73,22 @@ export function StrengthHubView({
         </Text>
       </View>
       {!!message && <Text style={s.hint}>{message}</Text>}
+      {data && active && (
+        <StrengthOverview
+          data={data}
+          month={active.month}
+          onSelectMonth={(m) => {
+            setMonth(m);
+            setShowRecords((v) => !v);
+          }}
+        />
+      )}
       <View style={s.card}>
-        <Text style={s.title}>每月训练记录</Text>
+        <Pressable onPress={() => setShowRecords((v) => !v)}>
+          <Text style={s.title}>
+            {showRecords ? '收起训练记录 ‹' : '展开每月训练记录 ›'}
+          </Text>
+        </Pressable>
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
@@ -77,7 +97,10 @@ export function StrengthHubView({
           {data?.months.map((m) => (
             <Pressable
               key={m.month}
-              onPress={() => setMonth(m.month)}
+              onPress={() => {
+                setMonth(m.month);
+                setShowRecords(true);
+              }}
               accessibilityRole="button"
               accessibilityState={{ selected: active?.month === m.month }}
               style={[
@@ -97,34 +120,37 @@ export function StrengthHubView({
         {!loading && !active?.workouts.length && (
           <Text style={s.hint}>该月暂无佳明力量训练记录</Text>
         )}
-        {active?.workouts.map((w) => (
-          <Pressable
-            key={w.id}
-            style={s.workout}
-            onPress={() => onOpenWorkoutDetail(w.id)}
-            accessibilityRole="button"
-          >
-            <Ionicons name="barbell-outline" size={23} color="#059669" />
-            <View style={{ flex: 1, gap: 4 }}>
-              <Text style={s.name}>{w.name}</Text>
-              <Text style={s.hint}>
-                {w.date} {w.start_time} · {w.duration_text}
-              </Text>
-              <Text style={s.hint}>
-                {[
-                  w.calories != null ? w.calories + ' kcal' : null,
-                  w.avg_hr ? '均心 ' + w.avg_hr : null,
-                  w.total_sets ? '共 ' + w.total_sets + ' 组' : null,
-                  w.total_reps ? w.total_reps + ' 次' : null,
-                ]
-                  .filter(Boolean)
-                  .join(' · ')}
-              </Text>
-            </View>
-            <Ionicons name="chevron-forward" size={16} color="#94A3B8" />
-          </Pressable>
-        ))}
+        {showRecords &&
+          active?.workouts.map((w) => (
+            <Pressable
+              key={w.id}
+              style={s.workout}
+              onPress={() => onOpenWorkoutDetail(w.id)}
+              accessibilityRole="button"
+            >
+              <Ionicons name="barbell-outline" size={23} color="#059669" />
+              <View style={{ flex: 1, gap: 4 }}>
+                <Text style={s.name}>{w.name}</Text>
+                <Text style={s.hint}>
+                  {w.date} {w.start_time} · {w.duration_text}
+                </Text>
+                <Text style={s.hint}>
+                  {[
+                    w.calories != null ? w.calories + ' kcal' : null,
+                    w.avg_hr ? '均心 ' + w.avg_hr : null,
+                    w.total_sets ? '共 ' + w.total_sets + ' 组' : null,
+                    w.total_reps ? w.total_reps + ' 次' : null,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </Text>
+              </View>
+              <Ionicons name="chevron-forward" size={16} color="#94A3B8" />
+            </Pressable>
+          ))}
       </View>
+      {data && <MuscleDistribution data={data} />}
+      {data && <StrengthRecords data={data} onOpen={onOpenWorkoutDetail} />}
     </View>
   );
 }

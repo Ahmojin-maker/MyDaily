@@ -1655,13 +1655,18 @@ def fetch_strength_hub(client: Garmin, force_refresh: bool = False) -> dict[str,
         total_calories += calories
         if week_start <= day <= today:
             weekly.append(item)
+    from strength_analytics import enrich_strength
+    all_workouts = [row for items in months.values() for row in items]
+    records = enrich_strength(client, all_workouts, _translate_exercise_name)
     result = []
     for month, items in sorted(months.items(), reverse=True):
         items.sort(key=lambda row: (row["date"], row["start_time"]), reverse=True)
         seconds = sum(row["duration_seconds"] for row in items)
         result.append({"month":month, "count":len(items), "duration_text":_format_duration_cn(seconds) or "0分钟",
                        "calories":round(sum(row.get("calories") or 0 for row in items)), "workouts":items})
-    return {"count":sum(len(items) for items in months.values()), "total_hours":round(total_seconds/3600,1),
+    return {"records":records, "sets_missing":sum(not row["sets_available"] for row in all_workouts),
+            "week_days":[{"date":(week_start+timedelta(days=i)).isoformat(), "minutes":round(sum(row["duration_seconds"] for row in weekly if row["date"]==(week_start+timedelta(days=i)).isoformat())/60,1)} for i in range(7)],
+            "count":sum(len(items) for items in months.values()), "total_hours":round(total_seconds/3600,1),
             "total_calories":round(total_calories), "week_count":len(weekly),
             "week_duration":_format_duration_cn(sum(row["duration_seconds"] for row in weekly)) or "0分钟",
             "months":result}

@@ -11,7 +11,7 @@ COPY backend/requirements.txt /app/requirements.txt
 RUN pip install --no-cache-dir --upgrade pip && \
     pip install --no-cache-dir -r /app/requirements.txt
 
-COPY backend/garmin_service.py backend/ai_service.py backend/server.py backend/xunji_agent.py backend/gear_service.py /app/
+COPY backend/garmin_service.py backend/ai_service.py backend/server.py backend/xunji_agent.py backend/gear_service.py backend/strength_analytics.py /app/
 
 EXPOSE 8000
 

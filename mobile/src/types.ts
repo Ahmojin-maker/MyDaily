@@ -427,11 +427,22 @@ export interface DailyBriefData {
   quota?: AiQuotaInfo;
 }
 
+export interface StrengthWorkout extends GarminWorkoutItem {
+  duration_seconds?: number;
+  volume_kg?: number | null;
+  muscle_sets?: Record<string, number>;
+  unweighted_sets?: number;
+  sets_available?: boolean;
+}
+
 export interface GarminStrengthHubData {
+  records?: {id:string; name:string; weight_kg:number; reps:number; activity_id:string; date:string}[];
+  sets_missing?: number;
+  week_days?: {date:string; minutes:number}[];
   count: number;
   total_hours: number;
   total_calories: number;
   week_count: number;
   week_duration: string;
-  months: {month:string;count:number;duration_text:string;calories:number;workouts:GarminWorkoutItem[]}[];
+  months: {month:string;count:number;duration_text:string;calories:number;workouts:StrengthWorkout[]}[];
 }
