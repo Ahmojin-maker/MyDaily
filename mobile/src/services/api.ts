@@ -6,6 +6,7 @@ import type {
   DailyBriefData,
   GarminDailyData,
   GarminRunningHubData,
+  GarminStrengthHubData,
   GarminWorkoutDetail,
   VoiceNoteItem,
 } from '../types';
@@ -394,4 +395,20 @@ export async function scanFoodLabel(image: string): Promise<{name:string; kcal:s
   const result = await res.json();
   if (!res.ok) throw new Error(typeof result.detail === 'string' ? result.detail : '服务暂不可用，请手动填写');
   return result;
+}
+
+export async function fetchGarminStrengthHub(refresh = false): Promise<{data: GarminStrengthHubData; offline: boolean}> {
+  const key = 'mydaily_strength_hub_v1';
+  try {
+    const res = await fetchWithTimeout((await getServerUrl()) + '/api/garmin/strength-hub?refresh=' + refresh,
+      {headers: await buildAuthHeaders()},45000);
+    if (!res.ok) throw new Error('无法读取佳明力量训练，请检查连接');
+    const data: GarminStrengthHubData = await res.json();
+    await AsyncStorage.setItem(key,JSON.stringify(data));
+    return {data,offline:false};
+  } catch (e) {
+    const cached = await AsyncStorage.getItem(key);
+    if (cached) return {data: JSON.parse(cached),offline:true};
+    throw e;
+  }
 }

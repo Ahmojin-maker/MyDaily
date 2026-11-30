@@ -58,6 +58,7 @@ import { HealthBentoRow } from './src/components/HealthBentoRow';
 import { HealthDetailView } from './src/components/HealthDetailView';
 import { KeyboardAwareSheet } from './src/components/KeyboardAwareSheet';
 import { OvernightStatusCard } from './src/components/OvernightStatusCard';
+import { StrengthHubView } from './src/components/StrengthHubView';
 import { RunningHubView } from './src/components/RunningHubView';
 import { VoiceMemoSection } from './src/components/VoiceMemoSection';
 import { SettingsModal } from './src/components/SettingsModal';
@@ -119,8 +120,7 @@ function reminderListId(r: AppleReminderItem) {
 function DashboardScreen() {
   useEffect(startMealSync, []);
   const [dayOffset, setDayOffset] = useState<0 | -1>(0);
-  const [sport, setSport] = useState<'running' | 'cycling'>('running');
-  const [sportPicker, setSportPicker] = useState(false);
+  const [sport, setSport] = useState<'running' | 'cycling' | 'strength'>('running');
   const [cyclingHub, setCyclingHub] = useState<GarminRunningHubData | null>(null);
   const [cyclingLoading, setCyclingLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<NavTabKey>('today');
@@ -918,21 +918,21 @@ function DashboardScreen() {
         {activeTab === 'run' && (
           <Animated.View key={sport} entering={ENTER_SPRING(0)} layout={LAYOUT_SPRING}>
             <View style={[styles.todoSegmentBar,{marginBottom:12}]}>
-              {(['running','cycling'] as const).map(value => (
+              {(['running','cycling','strength'] as const).map(value => (
                 <Pressable key={value} accessibilityRole="button" accessibilityState={{selected:sport === value}}
                   style={[styles.todoSegmentBtn,sport === value && styles.todoSegmentBtnActive]} onPress={() => setSport(value)}>
-                  <Text style={[styles.todoSegmentTxt,sport === value && styles.todoSegmentTxtActive]}>{value === 'running' ? '跑步' : '骑行'}</Text>
+                  <Text style={[styles.todoSegmentTxt,sport === value && styles.todoSegmentTxtActive]}>{value === 'running' ? '跑步' : value === 'cycling' ? '骑行' : '健身'}</Text>
                 </Pressable>
               ))}
             </View>
-            <RunningHubView
+            {sport === 'strength' ? <StrengthHubView refreshing={refreshing} onOpenWorkoutDetail={setSelectedWorkoutId}/> : <RunningHubView
               gear={health?.gear}
               sport={sport}
               hub={sport === 'running' ? runningHub : cyclingHub}
               loading={sport === 'running' ? runningHubLoading : cyclingLoading}
               onOpenWorkoutDetail={(id) => setSelectedWorkoutId(id)}
               onRefresh={handlePullRefresh}
-            />
+            />}
           </Animated.View>
         )}
 
@@ -962,22 +962,9 @@ function DashboardScreen() {
       </ScrollView>
 
       {/* Bottom Floating Apple Liquid Glass Tab Bar */}
-      <KeyboardAwareSheet visible={sportPicker} onClose={() => setSportPicker(false)}
-        header={<Text style={styles.sectionTitle}>选择运动</Text>}>
-        <View style={{padding:20,gap:12}}>
-          {(['running','cycling'] as const).map(value => (
-            <SpringPressable key={value} style={styles.todoCard} onPress={() => {
-              setSport(value); setActiveTab('run'); setSportPicker(false);
-            }}>
-              <Ionicons name={value === 'running' ? 'footsteps' : 'bicycle'} size={24} color="#059669"/>
-              <Text style={styles.sectionTitle}>{value === 'running' ? '跑步' : '骑行'}</Text>
-            </SpringPressable>
-          ))}
-        </View>
-      </KeyboardAwareSheet>
       <LiquidGlassTabBar
         activeTab={activeTab}
-        onSelectTab={tab => { if (tab === 'run') setSportPicker(true); else setActiveTab(tab); }}
+        onSelectTab={tab => { if (tab === 'run') setSport('running'); setActiveTab(tab); }}
         eventsCount={events.length}
         incompleteCount={incompleteCount}
         dueSubsCount={upcomingAlertSubs.length}

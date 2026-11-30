@@ -28,6 +28,7 @@ from garmin_service import (
     create_garmin_client,
     fetch_daily_health,
     fetch_running_hub,
+    fetch_strength_hub,
     fetch_run_route,
     fetch_workout_detail,
     log_hydration_to_garmin,
@@ -49,7 +50,7 @@ async def lifespan(app: FastAPI):
         yield
 
 
-app = FastAPI(title="MyDaily Personal Backend", version="1.15.1", lifespan=lifespan)
+app = FastAPI(title="MyDaily Personal Backend", version="1.16.0", lifespan=lifespan)
 app.include_router(xunji_agent.owner)
 app.include_router(xunji_agent.reads)
 app.mount("/mcp", xunji_agent.mcp.streamable_http_app())
@@ -58,7 +59,7 @@ app.middleware("http")(xunji_agent.authorize)
 
 @app.get("/agent/openapi.json", include_in_schema=False)
 def agent_schema(request: Request):
-    schema = get_openapi(title="MyDaily 训记只读接口", version="1.15.1", routes=xunji_agent.reads.routes)
+    schema = get_openapi(title="MyDaily 训记只读接口", version="1.16.0", routes=xunji_agent.reads.routes)
     schema["servers"] = [{"url": str(request.base_url).rstrip("/")}]
     schema.setdefault("components", {})["securitySchemes"] = {"AgentToken": {"type":"http","scheme":"bearer"}}
     schema["security"] = [{"AgentToken":[]}]
@@ -153,13 +154,24 @@ def ping(request: Request) -> dict[str, Any]:
     return {
         "ok": True,
         "service": "MyDaily Backend",
-        "version": "1.15.1",
+        "version": "1.16.0",
         "auth_required": bool(expected),
         "token_valid": token_ok,
         "server_time": datetime.now(CN_TZ).strftime("%Y-%m-%d %H:%M:%S"),
         "gemini_configured": bool(get_gemini_key()),
         "ai_quota": get_quota_status(),
     }
+
+
+@app.get("/api/garmin/strength-hub")
+def get_garmin_strength_hub(refresh: bool = False):
+    try:
+        return fetch_strength_hub(_get_client(force_reconnect=False), force_refresh=refresh)
+    except Exception:
+        try:
+            return fetch_strength_hub(_get_client(force_reconnect=True), force_refresh=refresh)
+        except Exception as exc:
+            raise HTTPException(502, "获取佳明力量训练失败") from exc
 
 
 @app.get("/api/garmin/cycling-hub")

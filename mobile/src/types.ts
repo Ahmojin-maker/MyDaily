@@ -426,3 +426,12 @@ export interface DailyBriefData {
   ai_error?: string;
   quota?: AiQuotaInfo;
 }
+
+export interface GarminStrengthHubData {
+  count: number;
+  total_hours: number;
+  total_calories: number;
+  week_count: number;
+  week_duration: string;
+  months: {month:string;count:number;duration_text:string;calories:number;workouts:GarminWorkoutItem[]}[];
+}

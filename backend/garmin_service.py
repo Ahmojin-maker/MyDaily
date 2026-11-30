@@ -1627,3 +1627,41 @@ def fetch_running_hub(client: Garmin, force_refresh: bool = False, sport: str = 
             "cities": cities_out,
         },
     }
+
+
+def fetch_strength_hub(client: Garmin, force_refresh: bool = False) -> dict[str, Any]:
+    activities = _sync_all_activities_cached(client, force_refresh=force_refresh)
+    today = datetime.now(CN_TZ).date()
+    week_start = today - timedelta(days=today.weekday())
+    months = {today.strftime("%Y-%m"): []}
+    weekly = []
+    total_seconds = 0.0
+    total_calories = 0.0
+    for activity in activities:
+        type_key = str((activity.get("activityType") or {}).get("typeKey") or "").lower()
+        if "strength" not in type_key:
+            continue
+        start = str(activity.get("startTimeLocal") or "")
+        try:
+            day = date.fromisoformat(start[:10])
+        except ValueError:
+            continue
+        seconds = float(activity.get("duration") or 0)
+        calories = float(activity.get("calories") or 0)
+        item = _parse_workout(activity)
+        item["duration_seconds"] = seconds
+        months.setdefault(start[:7], []).append(item)
+        total_seconds += seconds
+        total_calories += calories
+        if week_start <= day <= today:
+            weekly.append(item)
+    result = []
+    for month, items in sorted(months.items(), reverse=True):
+        items.sort(key=lambda row: (row["date"], row["start_time"]), reverse=True)
+        seconds = sum(row["duration_seconds"] for row in items)
+        result.append({"month":month, "count":len(items), "duration_text":_format_duration_cn(seconds) or "0分钟",
+                       "calories":round(sum(row.get("calories") or 0 for row in items)), "workouts":items})
+    return {"count":sum(len(items) for items in months.values()), "total_hours":round(total_seconds/3600,1),
+            "total_calories":round(total_calories), "week_count":len(weekly),
+            "week_duration":_format_duration_cn(sum(row["duration_seconds"] for row in weekly)) or "0分钟",
+            "months":result}
