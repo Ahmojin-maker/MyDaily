@@ -56,14 +56,14 @@ export const RunningHubView: React.FC<Props> = ({
     }
   }
 
-  const months = hub?.months || [];
+  const months = useMemo(() => hub?.months || [], [hub?.months]);
   const safeIdx = Math.min(selectedMonthIdx, Math.max(0, months.length - 1));
   const activeMonth: RunningMonthSummary | null = months[safeIdx] || null;
 
   // Build 7-column calendar cells for activeMonth (Mon..Sun aligned)
   const calendarCells = useMemo(() => {
     if (!activeMonth) return [];
-    const cells: Array<{ key: string; empty: boolean; km: number; day?: number }> = [];
+    const cells: { key: string; empty: boolean; km: number; day?: number }[] = [];
     for (let i = 0; i < activeMonth.first_weekday; i++) {
       cells.push({ key: `pad-${i}`, empty: true, km: 0 });
     }
