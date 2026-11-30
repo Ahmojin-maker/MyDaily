@@ -1,4 +1,4 @@
-export const APP_VERSION = '1.17.5';
+export const APP_VERSION = '1.17.6';
 
 export interface ChangelogEntry {
   version: string;
@@ -8,6 +8,7 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG_HISTORY: ChangelogEntry[] = [
+  { version: '1.17.6', date: '2026-11-30', title: '补充悬浮 Dock 更新记录', changes: ['补记 v1.3.0 液态玻璃底栏的悬浮 Dock、底部留白、圆角与滑动胶囊设计。'] },
   { version: '1.17.5', date: '2026-11-30', title: '恢复最佳成绩卡片位置', changes: ['将我的最佳成绩卡片恢复到本周跑步与本月回顾下方，保留成绩预测切换。'] },
   { version: '1.17.4', date: '2026-11-30', title: '合并最佳成绩与预测', changes: ['将佳明跑步成绩预测合并到跑步页前部的我的最佳成绩卡片，可切换目前最佳成绩与成绩预测，默认展示目前最佳成绩。'] },
   { version: '1.17.3', date: '2026-11-30', title: '修复文字渲染警告', changes: ['修复运动记录可选指标为0时，条件渲染将数字直接输出到容器而触发文字渲染警告的问题。'] },
@@ -124,6 +125,7 @@ export const CHANGELOG_HISTORY: ChangelogEntry[] = [
     title: 'iOS 液态玻璃与 120Hz 原生动画',
     changes: [
       '底部导航栏与顶栏按钮升级苹果原生 Liquid Glass 液态玻璃材质与滑动胶囊',
+      '补记悬浮 Dock：独立圆角胶囊、左右与底部留白、玻璃质感与柔和阴影；现存最早 v1.5.0 Git 快照已包含该布局',
       '全局卡片接入 Reanimated 120Hz 物理弹簧按压回弹与丝滑展开过渡',
     ],
   },
