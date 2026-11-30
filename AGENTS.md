@@ -33,3 +33,5 @@
 用户目前使用 Expo 预览，计划自行签名安装 IPA。X.Y.Z 中 Y 变化（或 X 变化）时，发布同步构建未签名 Release IPA；仅 Z 变化时不自动重打包，继续 Expo 预览。GitHub Actions 的 build-ios-ipa.yml 在 main 推送时比较前后版本，只为功能版构建；手动 workflow_dispatch 仅在用户明确要求补打包或排障时使用。构建完成须核验产物并提供下载入口；不得将已排队或失败构建称为已生成 IPA。未签名 IPA 必须由用户自签后安装。不要在 workflow 输入、日志或 IPA 中内嵌访问口令。
 
 iCloud 同步采用用户在系统“文件”中授权的 iCloud 云盘目录，不依赖 CloudKit。Expo Go 重启可能需重新授权；自签独立包通过本地 MyDailyFolder 模块保存安全范围书签。不要为免费自签配置不可用的 CloudKit entitlement。同步实现和边界见 docs/icloud-sync.md。
+
+IPA 更新优先覆盖安装，保留本地缓存与用户数据。保持原始 bundleIdentifier `com.ahmojin.mydaily`，不为了新版本更换应用标识、不添加启动清空数据的逻辑；数据结构变化须迁移。提醒用户自签时沿用原签名账号/团队及最终应用标识，覆盖失败先排查而非要求卸载。Expo Go 与独立包的沙盒不同，首次迁移使用 iCloud 文件夹及同步密钥。

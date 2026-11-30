@@ -1,4 +1,4 @@
-export const APP_VERSION = '1.19.2';
+export const APP_VERSION = '1.20.0';
 
 export interface DevelopmentAttribution {
   platform: string;
@@ -16,6 +16,11 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG_HISTORY: ChangelogEntry[] = [
+  { version:'1.20.0', date:'2026-11-30',
+    development:[{platform:'Codex',model:'GPT-6',reasoning:'未提供',source:'当前会话系统身份；具体型号与推理强度未提供'}],
+    title:'订阅自定义周期与买断月均成本',
+    changes:["订阅周期新增自定义数量与月/年单位，可设置每两个月、四个月、两年、三年等；同步续费日期、月度折算和锁屏提醒。", "新增买断类型：记录一次性金额与起始日，显示截至今天的平均月成本；按实际天数折算每月 30.44 天，不足一个月按一个月，未来起始日暂不计算。", "买断不计入固定续费预算、不参与即将续费提醒；iCloud 提醒事项中以无闹钟的已完成元数据记录保留恢复能力，现有订阅可编辑为买断。", "自定义周期字段随加密云盘、提醒事项备注、JSON 导入导出保存；修正月底与闰年续费计算，严格校验起始日期及周期数量。", "本功能版包含 v1.19.1 / v1.19.2 的自签 IPA 文件夹选择授权修复，并按功能版规则自动生成新 IPA；优先同签名覆盖安装，保留本地缓存。"],
+  },
   { version: '1.19.2', date: '2026-11-30',
     development: [{platform:'Codex',model:'GPT-6',reasoning:'未提供',source:'当前会话系统身份；具体型号与推理强度未提供'}],
     title: '兼容文件选择器自动关闭回调',

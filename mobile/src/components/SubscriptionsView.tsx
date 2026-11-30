@@ -28,6 +28,12 @@ import {
   saveSubscriptionItem,
   toMonthlyCny,
 } from '../services/subscriptionSync';
+import {
+  cycleLabel,
+  lifetimeAverage,
+  validCustomCycle,
+  validStartDate,
+} from '../services/subscriptionBilling';
 import { KeyboardAwareSheet } from './KeyboardAwareSheet';
 import { SpringPressable } from './SpringPressable';
 
@@ -37,21 +43,69 @@ interface Props {
   onChangeItems: (next: SubscriptionItem[], synced?: boolean) => void;
 }
 
-const PRESET_TEMPLATES: Array<{
+const PRESET_TEMPLATES: {
   name: string;
   price: string;
   currency: SubscriptionCurrency;
   cycle: BillingCycle;
   category: SubscriptionCategory;
-}> = [
-  { name: 'iCloud+ 200GB', price: '21', currency: 'CNY', cycle: 'monthly', category: 'cloud' },
-  { name: '夸克网盘 SVIP', price: '15', currency: 'CNY', cycle: 'monthly', category: 'cloud' },
-  { name: 'ChatGPT Plus', price: '20', currency: 'USD', cycle: 'monthly', category: 'ai' },
-  { name: 'Claude Pro', price: '20', currency: 'USD', cycle: 'monthly', category: 'ai' },
-  { name: 'Apple Music', price: '11', currency: 'CNY', cycle: 'monthly', category: 'music_video' },
-  { name: 'B站大会员', price: '168', currency: 'CNY', cycle: 'yearly', category: 'music_video' },
-  { name: '微信读书', price: '19', currency: 'CNY', cycle: 'monthly', category: 'learning' },
-  { name: '训记 Pro', price: '88', currency: 'CNY', cycle: 'yearly', category: 'fitness' },
+}[] = [
+  {
+    name: 'iCloud+ 200GB',
+    price: '21',
+    currency: 'CNY',
+    cycle: 'monthly',
+    category: 'cloud',
+  },
+  {
+    name: '夸克网盘 SVIP',
+    price: '15',
+    currency: 'CNY',
+    cycle: 'monthly',
+    category: 'cloud',
+  },
+  {
+    name: 'ChatGPT Plus',
+    price: '20',
+    currency: 'USD',
+    cycle: 'monthly',
+    category: 'ai',
+  },
+  {
+    name: 'Claude Pro',
+    price: '20',
+    currency: 'USD',
+    cycle: 'monthly',
+    category: 'ai',
+  },
+  {
+    name: 'Apple Music',
+    price: '11',
+    currency: 'CNY',
+    cycle: 'monthly',
+    category: 'music_video',
+  },
+  {
+    name: 'B站大会员',
+    price: '168',
+    currency: 'CNY',
+    cycle: 'yearly',
+    category: 'music_video',
+  },
+  {
+    name: '微信读书',
+    price: '19',
+    currency: 'CNY',
+    cycle: 'monthly',
+    category: 'learning',
+  },
+  {
+    name: '训记 Pro',
+    price: '88',
+    currency: 'CNY',
+    cycle: 'yearly',
+    category: 'fitness',
+  },
 ];
 
 const ALL_CATEGORIES: SubscriptionCategory[] = [
@@ -64,7 +118,15 @@ const ALL_CATEGORIES: SubscriptionCategory[] = [
   'other',
 ];
 
-const ALL_CYCLES: BillingCycle[] = ['monthly', 'quarterly', 'semiannual', 'yearly', 'weekly'];
+const ALL_CYCLES: BillingCycle[] = [
+  'monthly',
+  'quarterly',
+  'semiannual',
+  'yearly',
+  'weekly',
+  'custom',
+  'lifetime',
+];
 const REMIND_OPTIONS = [1, 3, 5, 7];
 
 function todayStr(): string {
@@ -80,15 +142,21 @@ export const SubscriptionsView: React.FC<Props> = ({
   icloudSynced,
   onChangeItems,
 }) => {
-  const [filterCat, setFilterCat] = useState<'all' | SubscriptionCategory>('all');
+  const [filterCat, setFilterCat] = useState<'all' | SubscriptionCategory>(
+    'all',
+  );
   const [modalOpen, setModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [existingRemId, setExistingRemId] = useState<string | null | undefined>(null);
+  const [existingRemId, setExistingRemId] = useState<string | null | undefined>(
+    null,
+  );
 
   const [name, setName] = useState('');
   const [price, setPrice] = useState('');
   const [currency, setCurrency] = useState<SubscriptionCurrency>('CNY');
   const [cycle, setCycle] = useState<BillingCycle>('monthly');
+  const [cycleCount, setCycleCount] = useState('2');
+  const [cycleUnit, setCycleUnit] = useState<'month' | 'year'>('month');
   const [startDate, setStartDate] = useState(todayStr());
   const [remindDays, setRemindDays] = useState<number>(3);
   const [category, setCategory] = useState<SubscriptionCategory>('cloud');
@@ -97,9 +165,11 @@ export const SubscriptionsView: React.FC<Props> = ({
   const enrichedItems = useMemo(() => {
     return items
       .map((item) => {
-        const nextInfo = computeNextBilling(item.startDate, item.cycle);
+        const nextInfo = computeNextBilling(item.startDate, item.cycle, item);
         const monthlyCny = toMonthlyCny(item);
-        const isAlert = nextInfo.daysRemaining <= item.remindDaysBefore;
+        const isAlert =
+          item.cycle !== 'lifetime' &&
+          nextInfo.daysRemaining <= item.remindDaysBefore;
         return {
           ...item,
           nextDateStr: nextInfo.nextDateStr,
@@ -118,13 +188,14 @@ export const SubscriptionsView: React.FC<Props> = ({
 
   const totalMonthlyCny = useMemo(
     () => enrichedItems.reduce((sum, x) => sum + x.monthlyCny, 0),
-    [enrichedItems]
+    [enrichedItems],
   );
 
   const categoryBreakdown = useMemo(() => {
     if (totalMonthlyCny <= 0) return [];
     const map = new Map<SubscriptionCategory, number>();
     for (const x of enrichedItems) {
+      if (x.cycle === 'lifetime') continue;
       map.set(x.category, (map.get(x.category) || 0) + x.monthlyCny);
     }
     return Array.from(map.entries())
@@ -143,6 +214,8 @@ export const SubscriptionsView: React.FC<Props> = ({
     setPrice('');
     setCurrency('CNY');
     setCycle('monthly');
+    setCycleCount('2');
+    setCycleUnit('month');
     setStartDate(todayStr());
     setRemindDays(3);
     setCategory('cloud');
@@ -157,6 +230,8 @@ export const SubscriptionsView: React.FC<Props> = ({
     setPrice(String(item.price));
     setCurrency(item.currency);
     setCycle(item.cycle);
+    setCycleCount(String(item.cycleCount ?? 2));
+    setCycleUnit(item.cycleUnit ?? 'month');
     setStartDate(item.startDate);
     setRemindDays(item.remindDaysBefore);
     setCategory(item.category);
@@ -170,20 +245,34 @@ export const SubscriptionsView: React.FC<Props> = ({
       Alert.alert('请输入订阅名称', '例如：iCloud+、ChatGPT、B站大会员');
       return;
     }
-    if (Number.isNaN(numPrice) || numPrice < 0) {
+    if (!Number.isFinite(numPrice) || numPrice < 0) {
       Alert.alert('请输入有效金额', '例如：21 或 19.9');
       return;
     }
-    const dateOk = /^\d{4}-\d{2}-\d{2}$/.test(startDate.trim());
-    const cleanDate = dateOk ? startDate.trim() : todayStr();
+    if (!validStartDate(startDate.trim())) {
+      Alert.alert('起始日期无效', '请填写真实日期，例如 2026-11-30');
+      return;
+    }
+    if (
+      cycle === 'custom' &&
+      !validCustomCycle({ cycleCount: Number(cycleCount), cycleUnit })
+    ) {
+      Alert.alert('周期无效', '请填写 1 到 999 的整数，再选择月或年');
+      return;
+    }
+    const cleanDate = startDate.trim();
 
     const subObj: SubscriptionItem = {
-      id: editingId || `sub_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      id:
+        editingId ||
+        `sub_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       icloudReminderId: existingRemId || null,
       name: name.trim(),
       price: numPrice,
       currency,
       cycle,
+      cycleCount: cycle === 'custom' ? Number(cycleCount) : undefined,
+      cycleUnit: cycle === 'custom' ? cycleUnit : undefined,
       startDate: cleanDate,
       remindDaysBefore: remindDays,
       category,
@@ -191,25 +280,33 @@ export const SubscriptionsView: React.FC<Props> = ({
     };
 
     const res = await saveSubscriptionItem(subObj, items);
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(
+      () => {},
+    );
     onChangeItems(res.items, res.icloudSynced);
     setModalOpen(false);
   };
 
   const handleDelete = (item: SubscriptionItem) => {
-    Alert.alert('删除此订阅？', `将同时从本地与 iCloud 订阅列表中移除「${item.name}」。`, [
-      { text: '取消', style: 'cancel' },
-      {
-        text: '删除',
-        style: 'destructive',
-        onPress: async () => {
-          const next = await removeSubscriptionItem(item.id, items);
-          Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-          onChangeItems(next);
-          setModalOpen(false);
+    Alert.alert(
+      '删除此订阅？',
+      `将同时从本地与 iCloud 订阅列表中移除「${item.name}」。`,
+      [
+        { text: '取消', style: 'cancel' },
+        {
+          text: '删除',
+          style: 'destructive',
+          onPress: async () => {
+            const next = await removeSubscriptionItem(item.id, items);
+            Haptics.notificationAsync(
+              Haptics.NotificationFeedbackType.Success,
+            ).catch(() => {});
+            onChangeItems(next);
+            setModalOpen(false);
+          },
         },
-      },
-    ]);
+      ],
+    );
   };
 
   const handleExportICloud = async () => {
@@ -224,9 +321,14 @@ export const SubscriptionsView: React.FC<Props> = ({
     try {
       const res = await importSubscriptionsFromICloudDrive(items);
       if (res.importedCount > 0) {
-        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+        Haptics.notificationAsync(
+          Haptics.NotificationFeedbackType.Success,
+        ).catch(() => {});
         onChangeItems(res.items, true);
-        Alert.alert('恢复成功', `已从 iCloud 云盘恢复 ${res.importedCount} 项订阅并同步闹钟！`);
+        Alert.alert(
+          '恢复成功',
+          `已从 iCloud 云盘恢复 ${res.importedCount} 项订阅并同步闹钟！`,
+        );
       }
     } catch (err: any) {
       Alert.alert('导入失败', err?.message || '请选择正确的备份 JSON 文件');
@@ -234,9 +336,17 @@ export const SubscriptionsView: React.FC<Props> = ({
   };
 
   const previewNext = useMemo(() => {
-    const clean = /^\d{4}-\d{2}-\d{2}$/.test(startDate.trim()) ? startDate.trim() : todayStr();
-    return computeNextBilling(clean, cycle);
-  }, [startDate, cycle]);
+    if (
+      !validStartDate(startDate.trim()) ||
+      (cycle === 'custom' &&
+        !validCustomCycle({ cycleCount: Number(cycleCount), cycleUnit }))
+    )
+      return null;
+    return computeNextBilling(startDate.trim(), cycle, {
+      cycleCount: Number(cycleCount),
+      cycleUnit,
+    });
+  }, [startDate, cycle, cycleCount, cycleUnit]);
 
   return (
     <View style={styles.container}>
@@ -247,11 +357,14 @@ export const SubscriptionsView: React.FC<Props> = ({
             <Text style={styles.heroLbl}>每月固定订阅折算</Text>
             <View style={styles.heroPriceLine}>
               <Text style={styles.heroYen}>¥</Text>
-              <Text style={styles.heroBigNum}>{totalMonthlyCny.toFixed(1)}</Text>
+              <Text style={styles.heroBigNum}>
+                {totalMonthlyCny.toFixed(1)}
+              </Text>
               <Text style={styles.heroPerMo}>/ 月</Text>
             </View>
             <Text style={styles.heroYearSub}>
-              年度预估 ¥{Math.round(totalMonthlyCny * 12).toLocaleString()} · 共 {items.length} 项生效中
+              年度预估 ¥{Math.round(totalMonthlyCny * 12).toLocaleString()} · 共{' '}
+              {items.length} 项生效中
             </Text>
           </View>
 
@@ -281,7 +394,10 @@ export const SubscriptionsView: React.FC<Props> = ({
                   <View
                     style={[
                       styles.legendDot,
-                      { backgroundColor: CATEGORY_META[c.cat]?.color || '#64748B' },
+                      {
+                        backgroundColor:
+                          CATEGORY_META[c.cat]?.color || '#64748B',
+                      },
                     ]}
                   />
                   <Text style={styles.catLegendTxt}>
@@ -297,13 +413,17 @@ export const SubscriptionsView: React.FC<Props> = ({
         <View style={styles.icloudFooter}>
           <View style={styles.icloudStatusLeft}>
             <Ionicons
-              name={icloudSynced || Platform.OS === 'ios' ? 'cloud-done' : 'cloud-outline'}
+              name={
+                icloudSynced || Platform.OS === 'ios'
+                  ? 'cloud-done'
+                  : 'cloud-outline'
+              }
               size={15}
               color="#38BDF8"
             />
             <Text style={styles.icloudStatusTxt}>
               {Platform.OS === 'ios'
-                ? '已开启 iCloud 实时云同步与到期锁屏提醒'
+                ? '已连接系统提醒事项，可同步续费提醒'
                 : 'iPhone 真机将自动同步至 iCloud 账户'}
             </Text>
           </View>
@@ -326,10 +446,18 @@ export const SubscriptionsView: React.FC<Props> = ({
         contentContainerStyle={styles.filterScroll}
       >
         <SpringPressable
-          style={[styles.filterChip, filterCat === 'all' && styles.filterChipActive]}
+          style={[
+            styles.filterChip,
+            filterCat === 'all' && styles.filterChipActive,
+          ]}
           onPress={() => setFilterCat('all')}
         >
-          <Text style={[styles.filterChipTxt, filterCat === 'all' && styles.filterChipTxtActive]}>
+          <Text
+            style={[
+              styles.filterChipTxt,
+              filterCat === 'all' && styles.filterChipTxtActive,
+            ]}
+          >
             全部 ({items.length})
           </Text>
         </SpringPressable>
@@ -349,7 +477,12 @@ export const SubscriptionsView: React.FC<Props> = ({
                 size={13}
                 color={active ? '#FFFFFF' : meta.color}
               />
-              <Text style={[styles.filterChipTxt, active && styles.filterChipTxtActive]}>
+              <Text
+                style={[
+                  styles.filterChipTxt,
+                  active && styles.filterChipTxtActive,
+                ]}
+              >
                 {meta.label}
                 {count > 0 ? ` ${count}` : ''}
               </Text>
@@ -364,14 +497,17 @@ export const SubscriptionsView: React.FC<Props> = ({
           <Ionicons name="card-outline" size={34} color="#A1A1AA" />
           <Text style={styles.emptyTitle}>还没有订阅项目</Text>
           <Text style={styles.emptySub}>
-            点击右上角「记订阅」管理你的云储存、AI 会员、音乐与健身订阅，自动推算续费日并在扣费前提醒你！
+            点击右上角「记订阅」管理你的云储存、AI
+            会员、音乐与健身订阅，自动推算续费日并在扣费前提醒你！
           </Text>
         </View>
       ) : (
         filteredItems.map((sub) => {
           const catMeta = CATEGORY_META[sub.category] || CATEGORY_META.other;
           const sym = CURRENCY_META[sub.currency]?.symbol || '¥';
-          const cycLbl = CYCLE_META[sub.cycle]?.label || '每月';
+          const cycLbl = cycleLabel(sub);
+          const average =
+            sub.cycle === 'lifetime' ? lifetimeAverage(sub) : null;
 
           return (
             <Animated.View
@@ -383,8 +519,14 @@ export const SubscriptionsView: React.FC<Props> = ({
                 scaleDown={0.982}
                 onPress={() => openEditModal(sub)}
               >
-                <View style={[styles.subIconBox, { backgroundColor: catMeta.bg }]}>
-                  <Ionicons name={catMeta.icon as any} size={20} color={catMeta.color} />
+                <View
+                  style={[styles.subIconBox, { backgroundColor: catMeta.bg }]}
+                >
+                  <Ionicons
+                    name={catMeta.icon as any}
+                    size={20}
+                    color={catMeta.color}
+                  />
                 </View>
 
                 <View style={{ flex: 1, gap: 3 }}>
@@ -392,18 +534,28 @@ export const SubscriptionsView: React.FC<Props> = ({
                     <Text style={styles.subName} numberOfLines={1}>
                       {sub.name}
                     </Text>
-                    <View style={[styles.catBadge, { backgroundColor: catMeta.bg }]}>
-                      <Text style={[styles.catBadgeTxt, { color: catMeta.color }]}>
+                    <View
+                      style={[styles.catBadge, { backgroundColor: catMeta.bg }]}
+                    >
+                      <Text
+                        style={[styles.catBadgeTxt, { color: catMeta.color }]}
+                      >
                         {catMeta.label}
                       </Text>
                     </View>
                   </View>
 
                   <Text style={styles.subMetaLine}>
-                    下次续费 {sub.nextDateStr} · 提前 {sub.remindDaysBefore} 天提醒
+                    {sub.cycle === 'lifetime'
+                      ? average === null
+                        ? '起始日后开始计算平均月成本'
+                        : `平均每月 ${sym}${average.toFixed(2)}`
+                      : `下次续费 ${sub.nextDateStr} · 提前 ${sub.remindDaysBefore} 天提醒`}
                   </Text>
                   <Text style={styles.subStartLine}>
-                    订阅于 {sub.startDate} · {cycLbl}扣费
+                    {sub.cycle === 'lifetime'
+                      ? `买断于 ${sub.startDate} · 一次性付款`
+                      : `订阅于 ${sub.startDate} · ${cycLbl}扣费`}
                   </Text>
                 </View>
 
@@ -418,8 +570,8 @@ export const SubscriptionsView: React.FC<Props> = ({
                       sub.daysRemaining === 0
                         ? { backgroundColor: '#FEE2E2' }
                         : sub.isAlert
-                        ? { backgroundColor: '#FEF3C7' }
-                        : { backgroundColor: '#F4F4F5' },
+                          ? { backgroundColor: '#FEF3C7' }
+                          : { backgroundColor: '#F4F4F5' },
                     ]}
                   >
                     <Text
@@ -428,13 +580,15 @@ export const SubscriptionsView: React.FC<Props> = ({
                         sub.daysRemaining === 0
                           ? { color: '#DC2626' }
                           : sub.isAlert
-                          ? { color: '#D97706' }
-                          : { color: '#52525B' },
+                            ? { color: '#D97706' }
+                            : { color: '#52525B' },
                       ]}
                     >
-                      {sub.daysRemaining === 0
-                        ? '今天续费!'
-                        : `剩 ${sub.daysRemaining} 天`}
+                      {sub.cycle === 'lifetime'
+                        ? '已买断'
+                        : sub.daysRemaining === 0
+                          ? '今天续费!'
+                          : `剩 ${sub.daysRemaining} 天`}
                     </Text>
                   </View>
                 </View>
@@ -453,7 +607,9 @@ export const SubscriptionsView: React.FC<Props> = ({
             <Text style={styles.modalTitle}>
               {editingId ? '编辑订阅项目' : '添加付费订阅'}
             </Text>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+            <View
+              style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}
+            >
               {editingId && (
                 <SpringPressable
                   onPress={() => {
@@ -520,7 +676,7 @@ export const SubscriptionsView: React.FC<Props> = ({
           {/* Price + Currency (CNY / USD / HKD / JPY) */}
           <View style={{ flexDirection: 'row', gap: 10 }}>
             <View style={{ flex: 0.95 }}>
-              <Text style={styles.fieldLabel}>订阅金额</Text>
+              <Text style={styles.fieldLabel}>{cycle === 'lifetime' ? '买断金额' : '每个订阅周期的金额'}</Text>
               <TextInput
                 style={[styles.input, { marginTop: 5 }]}
                 value={price}
@@ -533,22 +689,27 @@ export const SubscriptionsView: React.FC<Props> = ({
             <View style={{ flex: 1.45 }}>
               <Text style={styles.fieldLabel}>币种（含日区 JP¥）</Text>
               <View style={styles.currRow}>
-                {(['CNY', 'USD', 'HKD', 'JPY'] as SubscriptionCurrency[]).map((c) => (
-                  <SpringPressable
-                    key={c}
-                    style={[styles.currBtn, currency === c && styles.currBtnActive]}
-                    onPress={() => setCurrency(c)}
-                  >
-                    <Text
+                {(['CNY', 'USD', 'HKD', 'JPY'] as SubscriptionCurrency[]).map(
+                  (c) => (
+                    <SpringPressable
+                      key={c}
                       style={[
-                        styles.currBtnTxt,
-                        currency === c && styles.currBtnTxtActive,
+                        styles.currBtn,
+                        currency === c && styles.currBtnActive,
                       ]}
+                      onPress={() => setCurrency(c)}
                     >
-                      {CURRENCY_META[c].symbol}
-                    </Text>
-                  </SpringPressable>
-                ))}
+                      <Text
+                        style={[
+                          styles.currBtnTxt,
+                          currency === c && styles.currBtnTxtActive,
+                        ]}
+                      >
+                        {CURRENCY_META[c].symbol}
+                      </Text>
+                    </SpringPressable>
+                  ),
+                )}
               </View>
             </View>
           </View>
@@ -564,7 +725,10 @@ export const SubscriptionsView: React.FC<Props> = ({
                   key={cat}
                   style={[
                     styles.optionPill,
-                    active && { backgroundColor: m.color, borderColor: m.color },
+                    active && {
+                      backgroundColor: m.color,
+                      borderColor: m.color,
+                    },
                   ]}
                   onPress={() => setCategory(cat)}
                 >
@@ -573,7 +737,12 @@ export const SubscriptionsView: React.FC<Props> = ({
                     size={13}
                     color={active ? '#FFFFFF' : m.color}
                   />
-                  <Text style={[styles.optionPillTxt, active && { color: '#FFFFFF' }]}>
+                  <Text
+                    style={[
+                      styles.optionPillTxt,
+                      active && { color: '#FFFFFF' },
+                    ]}
+                  >
                     {m.label}
                   </Text>
                 </SpringPressable>
@@ -592,7 +761,12 @@ export const SubscriptionsView: React.FC<Props> = ({
                   style={[styles.optionPill, active && styles.optionPillDark]}
                   onPress={() => setCycle(cyc)}
                 >
-                  <Text style={[styles.optionPillTxt, active && { color: '#FFFFFF' }]}>
+                  <Text
+                    style={[
+                      styles.optionPillTxt,
+                      active && { color: '#FFFFFF' },
+                    ]}
+                  >
                     {CYCLE_META[cyc].label}
                   </Text>
                 </SpringPressable>
@@ -600,6 +774,44 @@ export const SubscriptionsView: React.FC<Props> = ({
             })}
           </View>
 
+          {cycle === 'custom' ? (
+            <View style={styles.chipWrapGrid}>
+              <Text style={styles.fieldLabel}>每</Text>
+              <TextInput
+                style={[styles.input, { width: 80 }]}
+                accessibilityLabel="周期数量"
+                value={cycleCount}
+                onChangeText={setCycleCount}
+                keyboardType="number-pad"
+                maxLength={3}
+              />
+              {(['month', 'year'] as const).map((unit) => (
+                <SpringPressable
+                  key={unit}
+                  style={[
+                    styles.optionPill,
+                    cycleUnit === unit && styles.optionPillDark,
+                  ]}
+                  onPress={() => setCycleUnit(unit)}
+                >
+                  <Text
+                    style={[
+                      styles.optionPillTxt,
+                      cycleUnit === unit && { color: '#FFF' },
+                    ]}
+                  >
+                    {unit === 'month' ? '个月' : '年'}
+                  </Text>
+                </SpringPressable>
+              ))}
+            </View>
+          ) : null}
+          {cycle === 'lifetime' ? (
+            <Text style={styles.subStartLine}>
+              买断不计入每月固定续费。平均月成本按起始日至今的实际天数折算，每月按
+              30.44 天，不足 1 个月按 1 个月计算。
+            </Text>
+          ) : null}
           {/* Start Date + Live Calculated Next Billing Date */}
           <View style={styles.dateRowBox}>
             <View style={{ flex: 1 }}>
@@ -613,30 +825,62 @@ export const SubscriptionsView: React.FC<Props> = ({
               />
             </View>
             <View style={styles.nextPreviewBox}>
-              <Text style={styles.nextPreviewLbl}>推算下次续费</Text>
-              <Text style={styles.nextPreviewDate}>{previewNext.nextDateStr}</Text>
-              <Text style={styles.nextPreviewRem}>还有 {previewNext.daysRemaining} 天</Text>
+              <Text style={styles.nextPreviewLbl}>
+                {cycle === 'lifetime' ? '买断平均月成本' : '推算下次续费'}
+              </Text>
+              <Text style={styles.nextPreviewDate}>
+                {cycle === 'lifetime'
+                  ? (() => {
+                      const avg = lifetimeAverage({
+                        price: Number(price),
+                        startDate,
+                      });
+                      return Number.isFinite(Number(price)) && avg !== null
+                        ? `${CURRENCY_META[currency].symbol}${avg.toFixed(2)}`
+                        : '--';
+                    })()
+                  : (previewNext?.nextDateStr ?? '--')}
+              </Text>
+              <Text style={styles.nextPreviewRem}>
+                {cycle === 'lifetime'
+                  ? '一次性付款，无需续费'
+                  : previewNext
+                    ? `还有 ${previewNext.daysRemaining} 天`
+                    : '请填写有效日期与周期'}
+              </Text>
             </View>
           </View>
 
           {/* Remind Days Before */}
-          <Text style={styles.fieldLabel}>续费前几天锁屏提醒我？</Text>
-          <View style={styles.chipWrapGrid}>
-            {REMIND_OPTIONS.map((d) => {
-              const active = remindDays === d;
-              return (
-                <SpringPressable
-                  key={d}
-                  style={[styles.optionPill, active && styles.optionPillDark]}
-                  onPress={() => setRemindDays(d)}
-                >
-                  <Text style={[styles.optionPillTxt, active && { color: '#FFFFFF' }]}>
-                    提前 {d} 天
-                  </Text>
-                </SpringPressable>
-              );
-            })}
-          </View>
+          {cycle !== 'lifetime' ? (
+            <>
+              <Text style={styles.fieldLabel}>续费前几天锁屏提醒我？</Text>
+              <View style={styles.chipWrapGrid}>
+                {REMIND_OPTIONS.map((d) => {
+                  const active = remindDays === d;
+                  return (
+                    <SpringPressable
+                      key={d}
+                      style={[
+                        styles.optionPill,
+                        active && styles.optionPillDark,
+                      ]}
+                      onPress={() => setRemindDays(d)}
+                    >
+                      <Text
+                        style={[
+                          styles.optionPillTxt,
+                          active && { color: '#FFFFFF' },
+                        ]}
+                      >
+                        提前 {d} 天
+                      </Text>
+                    </SpringPressable>
+                  );
+                })}
+              </View>
+            </>
+          ) : null}
         </View>
       </KeyboardAwareSheet>
     </View>

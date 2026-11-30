@@ -354,7 +354,8 @@ function DashboardScreen() {
 
   const upcomingAlertSubs = useMemo(() => {
     return subscriptions
-      .map((s) => ({ ...s, ...computeNextBilling(s.startDate, s.cycle) }))
+      .filter(s => s.cycle !== 'lifetime')
+      .map((s) => ({ ...s, ...computeNextBilling(s.startDate, s.cycle, s) }))
       .filter((s) => s.daysRemaining <= s.remindDaysBefore)
       .sort((a, b) => a.daysRemaining - b.daysRemaining);
   }, [subscriptions]);

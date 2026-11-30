@@ -324,7 +324,7 @@ export type SubscriptionCategory =
   | 'fitness'
   | 'other';
 
-export type BillingCycle = 'weekly' | 'monthly' | 'quarterly' | 'semiannual' | 'yearly';
+export type BillingCycle = 'weekly' | 'monthly' | 'quarterly' | 'semiannual' | 'yearly' | 'custom' | 'lifetime';
 
 export type SubscriptionCurrency = 'CNY' | 'USD' | 'HKD' | 'JPY';
 
@@ -411,6 +411,8 @@ export interface SubscriptionItem {
   price: number;
   currency: SubscriptionCurrency;
   cycle: BillingCycle;
+  cycleCount?: number;
+  cycleUnit?: 'month' | 'year';
   startDate: string; // YYYY-MM-DD
   remindDaysBefore: number;
   category: SubscriptionCategory;
