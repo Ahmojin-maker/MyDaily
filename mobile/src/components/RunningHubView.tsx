@@ -11,7 +11,6 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as ImagePicker from 'expo-image-picker';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
-import Svg, { Circle, Ellipse, Path } from 'react-native-svg';
 import type { GarminRunningHubData, RunningMonthSummary } from '../types';
 import { RunningFootprintModal } from './RunningFootprintModal';
 import { SpringPressable } from './SpringPressable';
@@ -111,7 +110,7 @@ export const RunningHubView: React.FC<Props> = ({
     );
   }
 
-  const { profile, this_week, footprint } = hub;
+  const { profile, this_week } = hub;
   const maxWeekDayKm = Math.max(8, ...this_week.days.map((d) => d.km));
 
   if (reviewOpen) return (
@@ -400,85 +399,6 @@ export const RunningHubView: React.FC<Props> = ({
         </Pressable>
       </View>
 
-      {/* 3. Sigma "地图日记 · 已跑过地区" Entry Card */}
-      <SpringPressable
-        style={styles.mapDiaryCard}
-        scaleDown={0.982}
-        onPress={() => {
-          Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-          setFootprintOpen(true);
-        }}
-      >
-        {/* Decorative topographic route lines + stamp */}
-        <Svg
-          pointerEvents="none"
-          width="100%"
-          height="100%"
-          viewBox="0 0 360 120"
-          style={StyleSheet.absoluteFill}
-        >
-          <Path
-            d="M0,92 Q65,68 125,86 T245,74 T360,96"
-            fill="none"
-            stroke="rgba(56, 189, 248, 0.14)"
-            strokeWidth={2.2}
-          />
-          <Path
-            d="M20,108 Q110,85 185,102 T340,78"
-            fill="none"
-            stroke="rgba(16, 185, 129, 0.16)"
-            strokeWidth={1.6}
-          />
-        </Svg>
-
-        <View style={styles.mapDiaryTop}>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.mapDiaryTitle}>地图日记</Text>
-            <Text style={styles.mapDiarySub}>
-              你点亮了{' '}
-              <Text style={styles.mapDiaryBigNum}>{profile.cities_count}</Text>{' '}
-              个城市，去看看吧 ›
-            </Text>
-          </View>
-
-          <View style={styles.unlockStamp}>
-            <Svg width={74} height={46} viewBox="0 0 74 46">
-              <Ellipse
-                cx={37}
-                cy={23}
-                rx={34}
-                ry={19}
-                stroke="rgba(251, 191, 36, 0.42)"
-                strokeWidth={1.2}
-                fill="rgba(251, 191, 36, 0.05)"
-              />
-              <Circle
-                cx={37}
-                cy={23}
-                r={15}
-                stroke="rgba(251, 191, 36, 0.25)"
-                strokeWidth={0.9}
-                fill="none"
-              />
-            </Svg>
-            <Text style={styles.unlockStampTxt}>足迹地图</Text>
-          </View>
-        </View>
-
-        {footprint.cities.length > 0 && (
-          <View style={styles.cityPreviewWrap}>
-            {footprint.cities.slice(0, 6).map((c) => (
-              <View key={c.city} style={styles.cityMiniChip}>
-                <View style={styles.cityMiniDot} />
-                <Text style={styles.cityMiniTxt}>
-                  {c.city} {c.total_km}km
-                </Text>
-              </View>
-            ))}
-          </View>
-        )}
-      </SpringPressable>
-
       <View style={styles.monthSectionCard}>
         <Text style={styles.sectionTitle}>我的最佳成绩</Text>
         {hub.records?.length ? hub.records.map(r => (
@@ -692,72 +612,6 @@ const styles = StyleSheet.create({
   heatCell: {
     flexShrink: 0,
     borderRadius: 3.5,
-  },
-  mapDiaryCard: {
-    backgroundColor: '#171B24',
-    borderRadius: 20,
-    padding: 16,
-    overflow: 'hidden',
-    position: 'relative',
-    gap: 12,
-  },
-  mapDiaryTop: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  mapDiaryTitle: {
-    fontSize: 16,
-    fontWeight: '800',
-    color: '#FFFFFF',
-  },
-  mapDiarySub: {
-    fontSize: 13,
-    color: '#CBD5E1',
-    marginTop: 4,
-  },
-  mapDiaryBigNum: {
-    fontSize: 22,
-    fontWeight: '900',
-    color: '#22C55E',
-  },
-  unlockStamp: {
-    width: 74,
-    height: 46,
-    alignItems: 'center',
-    justifyContent: 'center',
-    transform: [{ rotate: '-10deg' }],
-  },
-  unlockStampTxt: {
-    position: 'absolute',
-    fontSize: 10,
-    fontWeight: '800',
-    color: 'rgba(251, 191, 36, 0.78)',
-  },
-  cityPreviewWrap: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 7,
-  },
-  cityMiniChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: 'rgba(255,255,255,0.07)',
-    paddingHorizontal: 9,
-    paddingVertical: 4,
-    borderRadius: 10,
-  },
-  cityMiniDot: {
-    width: 5.5,
-    height: 5.5,
-    borderRadius: 3,
-    backgroundColor: '#34D399',
-  },
-  cityMiniTxt: {
-    color: '#E2E8F0',
-    fontSize: 11,
-    fontWeight: '600',
   },
   monthSectionCard: {
     backgroundColor: '#FFFFFF',
