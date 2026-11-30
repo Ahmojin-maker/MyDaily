@@ -1,4 +1,4 @@
-export const APP_VERSION = '1.19.1';
+export const APP_VERSION = '1.19.2';
 
 export interface DevelopmentAttribution {
   platform: string;
@@ -16,6 +16,11 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG_HISTORY: ChangelogEntry[] = [
+  { version: '1.19.2', date: '2026-11-30',
+    development: [{platform:'Codex',model:'GPT-6',reasoning:'未提供',source:'当前会话系统身份；具体型号与推理强度未提供'}],
+    title: '兼容文件选择器自动关闭回调',
+    changes: ["补齐系统文件选择器已自动关闭或正在关闭的回调分支，确保授权流程只完成一次，不再依赖重复 dismiss 的动画回调。"],
+  },
   { version: '1.19.1', date: '2026-11-30',
     development: [{platform:'Codex',model:'GPT-6',reasoning:'未提供',source:'当前会话系统身份；具体型号与推理强度未提供'}],
     title: '修复自签包 iCloud 文件夹确认与授权',

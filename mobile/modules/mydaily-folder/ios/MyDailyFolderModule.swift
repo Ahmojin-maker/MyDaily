@@ -117,15 +117,15 @@ private final class FolderPickerSession: NSObject, UIDocumentPickerDelegate, UIA
     guard !finishing else { return }
     finishing = true
     guard let url = urls.first else {
-      controller.dismiss(animated: true) { self.fail("未返回文件夹，请重试") }
+      self.close(controller) { self.fail("未返回文件夹，请重试") }
       return
     }
     guard url.startAccessingSecurityScopedResource() else {
-      controller.dismiss(animated: true) { self.fail("系统未授予目录访问权限，请重新选择 iCloud 云盘中的文件夹") }
+      self.close(controller) { self.fail("系统未授予目录访问权限，请重新选择 iCloud 云盘中的文件夹") }
       return
     }
     // Dismiss the picker before any iCloud/file-provider I/O. Never block the UI thread.
-    controller.dismiss(animated: true) {
+    self.close(controller) {
       DispatchQueue.main.asyncAfter(deadline: .now() + 20) {
         if !self.settled { self.fail("文件夹授权响应超时，请检查网络与 iCloud 云盘后重试") }
       }
@@ -149,10 +149,28 @@ private final class FolderPickerSession: NSObject, UIDocumentPickerDelegate, UIA
   func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
     guard !finishing else { return }
     finishing = true
-    controller.dismiss(animated: true) { self.fail("已取消文件夹选择") }
+    self.close(controller) { self.fail("已取消文件夹选择") }
   }
   func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {
     if !finishing { finishing = true; fail("已取消文件夹选择") }
+  }
+  private func close(_ controller: UIViewController, completion: @escaping () -> Void) {
+    // Some providers have already dismissed their picker before delivering the selection.
+    // A second dismiss in that state need not invoke its completion handler.
+    var called = false
+    let once = {
+      guard !called else { return }
+      called = true
+      completion()
+    }
+    guard controller.presentingViewController != nil else { once(); return }
+    if controller.isBeingDismissed, let transition = controller.transitionCoordinator {
+      transition.animate(alongsideTransition: nil) { _ in once() }
+    } else {
+      controller.dismiss(animated: true, completion: once)
+    }
+    // Never strand the authorization promise on a missing transition callback.
+    DispatchQueue.main.asyncAfter(deadline: .now() + 1, execute: once)
   }
   private func fail(_ message: String) {
     guard !settled else { return }
