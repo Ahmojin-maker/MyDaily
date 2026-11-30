@@ -1,6 +1,14 @@
-export const APP_VERSION = '1.17.6';
+export const APP_VERSION = '1.17.7';
+
+export interface DevelopmentAttribution {
+  platform: string;
+  model: string;
+  reasoning: string;
+  source: string;
+}
 
 export interface ChangelogEntry {
+  development: DevelopmentAttribution[];
   version: string;
   date: string;
   title: string;
@@ -8,30 +16,355 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG_HISTORY: ChangelogEntry[] = [
-  { version: '1.17.6', date: '2026-11-30', title: '补充悬浮 Dock 更新记录', changes: ['补记 v1.3.0 液态玻璃底栏的悬浮 Dock、底部留白、圆角与滑动胶囊设计。'] },
-  { version: '1.17.5', date: '2026-11-30', title: '恢复最佳成绩卡片位置', changes: ['将我的最佳成绩卡片恢复到本周跑步与本月回顾下方，保留成绩预测切换。'] },
-  { version: '1.17.4', date: '2026-11-30', title: '合并最佳成绩与预测', changes: ['将佳明跑步成绩预测合并到跑步页前部的我的最佳成绩卡片，可切换目前最佳成绩与成绩预测，默认展示目前最佳成绩。'] },
-  { version: '1.17.3', date: '2026-11-30', title: '修复文字渲染警告', changes: ['修复运动记录可选指标为0时，条件渲染将数字直接输出到容器而触发文字渲染警告的问题。'] },
-  { version: '1.17.2', date: '2026-11-30', title: '细化人体肌群图', changes: ['采用 MIT 开源精细人体矢量素材，细分16个肌群区域，支持点选名称和组数，并按佳明动作名称映射细分肌群。'] },
-  { version: '1.17.1', date: '2026-11-30', title: '合并动作重量纪录', changes: ['合并健身最大重量纪录中的同义动作名称，卧推统一为平板杠铃卧推，每个动作只显示一条最大重量及对应训练。'] },
-  { version: '1.17.0', date: '2026-11-30', title: '健身容量与肌群统计', changes: ['健身新增本周时长、按重量乘次数着色的月历、周月年肌群分布与人体示意图，以及可打开原训练的动作最大重量纪录。'] },
-  { version: '1.16.0', date: '2026-11-30', title: '健身与运动导航', changes: ['运动页新增佳明力量训练，支持查看累计时长、本周训练和每月记录，点击进入动作组数明细；点击底栏运动默认进入跑步，使用顶部切换三种运动。'] },
-  { version: '1.15.1', date: '2026-11-30', title: '装备展示与运动切换', changes: ['按类型把装备寿命卡片移至跑步或骑行页，读取佳明装备图片并提取进度条主色；修复重复点击运动无响应，新增页内切换。'] },
-  { version: '1.15.0', date: '2026-11-30', title: '运动与骑行', changes: ['底栏合并为运动，可选择跑步或骑行；骑行支持生涯里程、时长、城市足迹、周报、月历回顾和最佳成绩。跑步周报更名为本周跑步。'] },
-  { version: '1.14.3', date: '2026-11-30', title: '清理跑步页面检查警告', changes: ['修复跑步页面月份数组依赖和日历数组类型写法的两条 lint 警告。'] },
-  { version: '1.14.2', date: '2026-11-30', title: '精简跑步首页', changes: ['移除地图日记独立卡片，通过跑过城市进入足迹地图。'] },
-  { version: '1.14.1', date: '2026-11-30', title: '首页重点待办筛选', changes: ['首页「今天的重点」可独立筛选待办文件夹，并记住本机选择。'] },
-  { version: '1.14.0', date: '2026-11-29', title: '饮食记录自动同步训记', changes: ['新增饮食记录保存后自动同步至训记，支持断网重试与同步状态显示。'] },
-  { version: '1.13.0', date: '2026-11-29', title: '训记 Agent 连接', changes: ['在设置中获取训记只读连接，支持通过 MCP 或 HTTP 查询饮食、食物、训练、身体记录与模板。'] },
-  { version: '1.12.0', date: '2026-11-29', title: '每日饮食记录', changes: ['减脂体重页新增六类餐次、食物营养查询、标签扫描和自建食物，按克数统计每日摄入。'] },
-  { version: '1.11.4', date: '2026-11-29', title: '调整跑步分段距离', changes: ['分段数据表支持按 1、2、3、5、10、20 公里汇总，保留最后不足一段的距离。'] },
-  { version: '1.11.3', date: '2026-11-29', title: '待办文件夹显示设置', changes: ['可在待办页选择显示哪些提醒事项文件夹，并在本机记住选择。'] },
-  { version: '1.11.2', date: '2026-11-29', title: '地图日记全屏浏览', changes: ['下拉城市面板查看全屏地图，上拉底部手柄恢复列表。'] },
-  { version: '1.11.1', date: '2026-11-29', title: '月度回顾方格', changes: ['按月历实际宽度绘制等宽等高的跑量方格。'] },
-  { version: '1.11.0', date: '2026-11-29', title: '待办分类与跑步回顾', changes: ['待办按苹果列表分组，可在顶部切换语音备忘录。跑步新增分段双视图、月历回顾、自选头像、城市轨迹叠加和可点开的佳明个人纪录。'] },
+  {
+    version: '1.17.7',
+    date: '2026-11-30',
+    development: [
+      {
+        platform: 'Codex',
+        model: 'GPT-6.1 Sol',
+        reasoning: '未提供',
+        source: '当前会话模型标识；推理强度未暴露',
+      },
+    ],
+    title: '记录开发模型与迭代规则',
+    changes: [
+      '补齐历次开发模型、推理强度与信息来源，在手机设置展示，并固化补丁版本规则及跨 Agent 交接规范。',
+    ],
+  },
+  {
+    version: '1.17.6',
+    date: '2026-11-30',
+    development: [
+      {
+        platform: 'Codex',
+        model: 'GPT-6.0 Sol',
+        reasoning: 'Medium',
+        source: '用户提供的历史开发信息',
+      },
+    ],
+    title: '补充悬浮 Dock 更新记录',
+    changes: [
+      '补记 v1.3.0 液态玻璃底栏的悬浮 Dock、底部留白、圆角与滑动胶囊设计。',
+    ],
+  },
+  {
+    version: '1.17.5',
+    date: '2026-11-30',
+    development: [
+      {
+        platform: 'Codex',
+        model: 'GPT-6.0 Sol',
+        reasoning: 'Medium',
+        source: '用户提供的历史开发信息',
+      },
+    ],
+    title: '恢复最佳成绩卡片位置',
+    changes: [
+      '将我的最佳成绩卡片恢复到本周跑步与本月回顾下方，保留成绩预测切换。',
+    ],
+  },
+  {
+    version: '1.17.4',
+    date: '2026-11-30',
+    development: [
+      {
+        platform: 'Codex',
+        model: 'GPT-6.0 Sol',
+        reasoning: 'Medium',
+        source: '用户提供的历史开发信息',
+      },
+    ],
+    title: '合并最佳成绩与预测',
+    changes: [
+      '将佳明跑步成绩预测合并到跑步页前部的我的最佳成绩卡片，可切换目前最佳成绩与成绩预测，默认展示目前最佳成绩。',
+    ],
+  },
+  {
+    version: '1.17.3',
+    date: '2026-11-30',
+    development: [
+      {
+        platform: 'Codex',
+        model: 'GPT-6.0 Sol',
+        reasoning: 'Medium',
+        source: '用户提供的历史开发信息',
+      },
+    ],
+    title: '修复文字渲染警告',
+    changes: [
+      '修复运动记录可选指标为0时，条件渲染将数字直接输出到容器而触发文字渲染警告的问题。',
+    ],
+  },
+  {
+    version: '1.17.2',
+    date: '2026-11-30',
+    development: [
+      {
+        platform: 'Codex',
+        model: 'GPT-6.0 Sol',
+        reasoning: 'Medium',
+        source: '用户提供的历史开发信息',
+      },
+    ],
+    title: '细化人体肌群图',
+    changes: [
+      '采用 MIT 开源精细人体矢量素材，细分16个肌群区域，支持点选名称和组数，并按佳明动作名称映射细分肌群。',
+    ],
+  },
+  {
+    version: '1.17.1',
+    date: '2026-11-30',
+    development: [
+      {
+        platform: 'Codex',
+        model: 'GPT-6.0 Sol',
+        reasoning: 'Medium',
+        source: '用户提供的历史开发信息',
+      },
+    ],
+    title: '合并动作重量纪录',
+    changes: [
+      '合并健身最大重量纪录中的同义动作名称，卧推统一为平板杠铃卧推，每个动作只显示一条最大重量及对应训练。',
+    ],
+  },
+  {
+    version: '1.17.0',
+    date: '2026-11-30',
+    development: [
+      {
+        platform: 'Codex',
+        model: 'GPT-6.0 Sol',
+        reasoning: 'Medium',
+        source: '用户提供的历史开发信息',
+      },
+    ],
+    title: '健身容量与肌群统计',
+    changes: [
+      '健身新增本周时长、按重量乘次数着色的月历、周月年肌群分布与人体示意图，以及可打开原训练的动作最大重量纪录。',
+    ],
+  },
+  {
+    version: '1.16.0',
+    date: '2026-11-30',
+    development: [
+      {
+        platform: 'Codex',
+        model: 'GPT-6.0 Sol',
+        reasoning: 'Medium',
+        source: '用户提供的历史开发信息',
+      },
+    ],
+    title: '健身与运动导航',
+    changes: [
+      '运动页新增佳明力量训练，支持查看累计时长、本周训练和每月记录，点击进入动作组数明细；点击底栏运动默认进入跑步，使用顶部切换三种运动。',
+    ],
+  },
+  {
+    version: '1.15.1',
+    date: '2026-11-30',
+    development: [
+      {
+        platform: 'Codex',
+        model: 'GPT-6.0 Sol',
+        reasoning: 'Medium',
+        source: '用户提供的历史开发信息',
+      },
+    ],
+    title: '装备展示与运动切换',
+    changes: [
+      '按类型把装备寿命卡片移至跑步或骑行页，读取佳明装备图片并提取进度条主色；修复重复点击运动无响应，新增页内切换。',
+    ],
+  },
+  {
+    version: '1.15.0',
+    date: '2026-11-30',
+    development: [
+      {
+        platform: 'Codex',
+        model: 'GPT-6.0 Sol',
+        reasoning: 'Medium',
+        source: '用户提供的历史开发信息',
+      },
+    ],
+    title: '运动与骑行',
+    changes: [
+      '底栏合并为运动，可选择跑步或骑行；骑行支持生涯里程、时长、城市足迹、周报、月历回顾和最佳成绩。跑步周报更名为本周跑步。',
+    ],
+  },
+  {
+    version: '1.14.3',
+    date: '2026-11-30',
+    development: [
+      {
+        platform: 'Codex',
+        model: 'GPT-6.0 Sol',
+        reasoning: 'Medium',
+        source: '用户提供的历史开发信息',
+      },
+    ],
+    title: '清理跑步页面检查警告',
+    changes: ['修复跑步页面月份数组依赖和日历数组类型写法的两条 lint 警告。'],
+  },
+  {
+    version: '1.14.2',
+    date: '2026-11-30',
+    development: [
+      {
+        platform: 'Codex',
+        model: 'GPT-6.0 Sol',
+        reasoning: 'Medium',
+        source: '用户提供的历史开发信息',
+      },
+    ],
+    title: '精简跑步首页',
+    changes: ['移除地图日记独立卡片，通过跑过城市进入足迹地图。'],
+  },
+  {
+    version: '1.14.1',
+    date: '2026-11-30',
+    development: [
+      {
+        platform: 'Codex',
+        model: 'GPT-6.0 Sol',
+        reasoning: 'Medium',
+        source: '用户提供的历史开发信息',
+      },
+    ],
+    title: '首页重点待办筛选',
+    changes: ['首页「今天的重点」可独立筛选待办文件夹，并记住本机选择。'],
+  },
+  {
+    version: '1.14.0',
+    date: '2026-11-29',
+    development: [
+      {
+        platform: 'Codex',
+        model: 'GPT-6.2 Astra',
+        reasoning: 'High',
+        source: '用户提供的历史开发信息',
+      },
+    ],
+    title: '饮食记录自动同步训记',
+    changes: ['新增饮食记录保存后自动同步至训记，支持断网重试与同步状态显示。'],
+  },
+  {
+    version: '1.13.0',
+    date: '2026-11-29',
+    development: [
+      {
+        platform: 'Codex',
+        model: 'GPT-6.2 Astra',
+        reasoning: 'High',
+        source: '用户提供的历史开发信息',
+      },
+    ],
+    title: '训记 Agent 连接',
+    changes: [
+      '在设置中获取训记只读连接，支持通过 MCP 或 HTTP 查询饮食、食物、训练、身体记录与模板。',
+    ],
+  },
+  {
+    version: '1.12.0',
+    date: '2026-11-29',
+    development: [
+      {
+        platform: 'Codex',
+        model: 'GPT-6.2 Astra',
+        reasoning: 'High',
+        source: '用户提供的历史开发信息',
+      },
+    ],
+    title: '每日饮食记录',
+    changes: [
+      '减脂体重页新增六类餐次、食物营养查询、标签扫描和自建食物，按克数统计每日摄入。',
+    ],
+  },
+  {
+    version: '1.11.4',
+    date: '2026-11-29',
+    development: [
+      {
+        platform: 'Codex',
+        model: 'GPT-6.2 Astra',
+        reasoning: 'High',
+        source: '用户提供的历史开发信息',
+      },
+    ],
+    title: '调整跑步分段距离',
+    changes: [
+      '分段数据表支持按 1、2、3、5、10、20 公里汇总，保留最后不足一段的距离。',
+    ],
+  },
+  {
+    version: '1.11.3',
+    date: '2026-11-29',
+    development: [
+      {
+        platform: 'Codex',
+        model: 'GPT-6.2 Astra',
+        reasoning: 'High',
+        source: '用户提供的历史开发信息',
+      },
+    ],
+    title: '待办文件夹显示设置',
+    changes: ['可在待办页选择显示哪些提醒事项文件夹，并在本机记住选择。'],
+  },
+  {
+    version: '1.11.2',
+    date: '2026-11-29',
+    development: [
+      {
+        platform: 'Codex',
+        model: 'GPT-6.2 Astra',
+        reasoning: 'High',
+        source: '用户提供的历史开发信息',
+      },
+    ],
+    title: '地图日记全屏浏览',
+    changes: ['下拉城市面板查看全屏地图，上拉底部手柄恢复列表。'],
+  },
+  {
+    version: '1.11.1',
+    date: '2026-11-29',
+    development: [
+      {
+        platform: 'Codex',
+        model: 'GPT-6.2 Astra',
+        reasoning: 'High',
+        source: '用户提供的历史开发信息',
+      },
+    ],
+    title: '月度回顾方格',
+    changes: ['按月历实际宽度绘制等宽等高的跑量方格。'],
+  },
+  {
+    version: '1.11.0',
+    date: '2026-11-29',
+    development: [
+      {
+        platform: 'Codex',
+        model: 'GPT-6.2 Astra',
+        reasoning: 'High',
+        source: '用户提供的历史开发信息',
+      },
+    ],
+    title: '待办分类与跑步回顾',
+    changes: [
+      '待办按苹果列表分组，可在顶部切换语音备忘录。跑步新增分段双视图、月历回顾、自选头像、城市轨迹叠加和可点开的佳明个人纪录。',
+    ],
+  },
   {
     version: '1.10.1',
     date: '2026-11-29',
+    development: [
+      {
+        platform: 'Antigravity',
+        model: '4 carbon',
+        reasoning: 'High',
+        source: '用户提供的历史开发信息',
+      },
+    ],
     title: '修复 Expo Go 真机日历、提醒事项与 iCloud 订阅同步报错',
     changes: [
       '切换至全环境兼容的 expo-calendar/legacy 原生 EventKit 接口，修复 Expo Go 下 TypeError 警告',
@@ -41,6 +374,14 @@ export const CHANGELOG_HISTORY: ChangelogEntry[] = [
   {
     version: '1.10.0',
     date: '2026-11-29',
+    development: [
+      {
+        platform: 'Antigravity',
+        model: '4 carbon',
+        reasoning: 'High',
+        source: '用户提供的历史开发信息',
+      },
+    ],
     title: '新增跑步汇总与点亮城市地图日记 · 修复键盘遮挡与小白条沉浸',
     changes: [
       '底栏重排：将「待办 + 语音速记」融合为一页，新增专属「🏃 跑步」汇总栏',
@@ -53,6 +394,14 @@ export const CHANGELOG_HISTORY: ChangelogEntry[] = [
   {
     version: '1.9.0',
     date: '2026-11-28',
+    development: [
+      {
+        platform: 'Antigravity',
+        model: '4 carbon',
+        reasoning: 'High',
+        source: '用户提供的历史开发信息',
+      },
+    ],
     title: '新增 Subfolio 付费订阅管家与 iCloud 云存储',
     changes: [
       '支持记录订阅日期/周期/分类，自动推算下次续费日、月均总支出与分类占比',
@@ -63,6 +412,14 @@ export const CHANGELOG_HISTORY: ChangelogEntry[] = [
   {
     version: '1.8.0',
     date: '2026-11-28',
+    development: [
+      {
+        platform: 'Antigravity',
+        model: '4 carbon',
+        reasoning: 'High',
+        source: '用户提供的历史开发信息',
+      },
+    ],
     title: '跑步全维详情页：路线地图、分段与四大曲线',
     changes: [
       '点击任意运动弹出全屏详情：支持国内精准纠偏的苹果地图 GPS 跑步路线',
@@ -73,6 +430,14 @@ export const CHANGELOG_HISTORY: ChangelogEntry[] = [
   {
     version: '1.7.0',
     date: '2026-11-28',
+    development: [
+      {
+        platform: 'Antigravity',
+        model: '4 carbon',
+        reasoning: 'High',
+        source: '用户提供的历史开发信息',
+      },
+    ],
     title: '全量佳明进阶指标与快捷指令三端同步体重',
     changes: [
       '运动记录支持点击展开 Z1~Z5 五色心率区间条与力量训练每组动作重量',
@@ -84,6 +449,14 @@ export const CHANGELOG_HISTORY: ChangelogEntry[] = [
   {
     version: '1.6.0',
     date: '2026-11-28',
+    development: [
+      {
+        platform: 'Antigravity',
+        model: '4 carbon',
+        reasoning: 'High',
+        source: '用户提供的历史开发信息',
+      },
+    ],
     title: '佳明运动同步、减脂记体重与 AI 额度上限锁',
     changes: [
       '同步佳明跑步/骑行/力量训练记录，自动混排进「今天的时段」与佳明运动卡片',
@@ -94,6 +467,14 @@ export const CHANGELOG_HISTORY: ChangelogEntry[] = [
   {
     version: '1.5.1',
     date: '2026-11-28',
+    development: [
+      {
+        platform: 'Antigravity',
+        model: '4 carbon',
+        reasoning: 'High',
+        source: '用户提供的历史开发信息',
+      },
+    ],
     title: '修复云端容器依赖与内置默认云地址',
     changes: [
       '补齐 requirements.txt 中的 python-multipart 依赖，修复 Render 部署启动',
@@ -103,6 +484,14 @@ export const CHANGELOG_HISTORY: ChangelogEntry[] = [
   {
     version: '1.5.0',
     date: '2026-11-28',
+    development: [
+      {
+        platform: 'Antigravity',
+        model: '4 carbon',
+        reasoning: 'High',
+        source: '用户提供的历史开发信息',
+      },
+    ],
     title: '免费云端 24h 部署与安全口令锁',
     changes: [
       '支持 Render 免费 Docker 云部署 + cron-job 24小时防休眠保活',
@@ -113,6 +502,14 @@ export const CHANGELOG_HISTORY: ChangelogEntry[] = [
   {
     version: '1.4.0',
     date: '2026-11-28',
+    development: [
+      {
+        platform: 'Antigravity',
+        model: '4 carbon',
+        reasoning: 'High',
+        source: '用户提供的历史开发信息',
+      },
+    ],
     title: '版本管理与内置更新记录',
     changes: [
       '建立版本号递增与 CHANGELOG 更新规范',
@@ -122,6 +519,14 @@ export const CHANGELOG_HISTORY: ChangelogEntry[] = [
   {
     version: '1.3.0',
     date: '2026-11-28',
+    development: [
+      {
+        platform: 'Antigravity',
+        model: '4 carbon',
+        reasoning: 'High',
+        source: '用户提供的历史开发信息',
+      },
+    ],
     title: 'iOS 液态玻璃与 120Hz 原生动画',
     changes: [
       '底部导航栏与顶栏按钮升级苹果原生 Liquid Glass 液态玻璃材质与滑动胶囊',
@@ -132,6 +537,14 @@ export const CHANGELOG_HISTORY: ChangelogEntry[] = [
   {
     version: '1.2.0',
     date: '2026-11-28',
+    development: [
+      {
+        platform: 'Antigravity',
+        model: '4 carbon',
+        reasoning: 'High',
+        source: '用户提供的历史开发信息',
+      },
+    ],
     title: '佳明早安睡眠基线范围检测',
     changes: [
       '新增夜间 HRV、睡眠心率、呼吸频率、皮肤温度与血氧个人基线对比滑条',
@@ -141,6 +554,14 @@ export const CHANGELOG_HISTORY: ChangelogEntry[] = [
   {
     version: '1.1.0',
     date: '2026-11-28',
+    development: [
+      {
+        platform: 'Antigravity',
+        model: '4 carbon',
+        reasoning: 'High',
+        source: '用户提供的历史开发信息',
+      },
+    ],
     title: '键盘避让修复与 5G 流量穿透',
     changes: [
       '修复新建提醒事项与设置弹窗拉起输入法时的键盘遮挡问题',
@@ -150,6 +571,14 @@ export const CHANGELOG_HISTORY: ChangelogEntry[] = [
   {
     version: '1.0.0',
     date: '2026-11-27',
+    development: [
+      {
+        platform: 'Antigravity',
+        model: '4 carbon',
+        reasoning: 'High',
+        source: '用户提供的历史开发信息',
+      },
+    ],
     title: 'MyDaily 初始版本上线',
     changes: [
       '打通佳明中国区全量健康数据、苹果原生日历与提醒事项双向同步',

@@ -177,6 +177,12 @@ export const SettingsModal: React.FC<Props> = ({ visible, onClose, onSaved }) =>
                 <Text style={styles.logTitle}>{entry.title}</Text>
                 <Text style={styles.logDate}>{entry.date}</Text>
               </View>
+              {entry.development.map((item, i) => (
+                <Text key={i} style={styles.logBullet}>
+                  开发 · {item.platform} · {item.model} · {item.reasoning}{'\n'}
+                  {item.source}
+                </Text>
+              ))}
               {entry.changes.map((line, i) => (
                 <Text key={i} style={styles.logBullet}>
                   • {line}
