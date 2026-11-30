@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import Svg, { Circle, Path } from 'react-native-svg';
+import { MuscleBody, muscleLabels } from './MuscleBody';
 import type { GarminStrengthHubData, StrengthWorkout } from '../types';
 const groups = [
   '胸部',
@@ -17,69 +17,6 @@ function tint(value: number, peak: number) {
   if (!value) return '#EEF1F3';
   const ratio = value / Math.max(peak, value);
   return `rgb(${Math.round(195 - 180 * ratio)},${Math.round(230 - 110 * ratio)},${Math.round(250 - 25 * ratio)})`;
-}
-function Body({
-  back,
-  values,
-}: {
-  back: boolean;
-  values: Record<string, number>;
-}) {
-  const peak = Math.max(1, ...Object.values(values));
-  const color = (name: string) => tint(values[name] || 0, peak);
-  return (
-    <View style={{ flex: 1, alignItems: 'center' }}>
-      <Text style={s.hint}>{back ? '背面' : '正面'}</Text>
-      <Svg width={130} height={245} viewBox="0 0 130 245">
-        <Circle cx={65} cy={20} r={13} fill="#CDD3D7" />
-        <Path
-          d="M56 34 L74 34 L78 43 L96 51 L103 87 L115 124 L107 128 L93 99 L86 77 L83 120 L91 155 L85 205 L88 230 L72 230 L70 202 L65 163 L60 202 L58 230 L42 230 L45 205 L39 155 L47 120 L44 77 L37 99 L23 128 L15 124 L27 87 L34 51 L52 43 Z"
-          fill="#EEF1F3"
-          stroke="#CDD3D7"
-          strokeWidth={1.5}
-        />
-        <Path
-          d="M35 53 L48 47 L48 63 L32 70 Z M82 47 L95 53 L98 70 L82 63 Z"
-          fill={color('肩部')}
-        />
-        <Path
-          d="M32 73 L43 68 L39 96 L28 105 L23 99 Z M87 68 L98 73 L107 99 L102 105 L91 96 Z"
-          fill={color('手臂')}
-        />
-        {back ? (
-          <>
-            <Path
-              d="M50 48 L65 53 L80 48 L82 87 L65 107 L48 87 Z"
-              fill={color('背部')}
-            />
-            <Path
-              d="M48 113 L64 114 L63 135 L46 135 Z M66 114 L82 113 L84 135 L67 135 Z"
-              fill={color('臀腿')}
-            />
-          </>
-        ) : (
-          <>
-            <Path
-              d="M49 49 L63 55 L63 76 L47 71 Z M67 55 L81 49 L83 71 L67 76 Z"
-              fill={color('胸部')}
-            />
-            <Path
-              d="M49 79 L63 82 L63 118 L52 112 Z M67 82 L81 79 L78 112 L67 118 Z"
-              fill={color('核心')}
-            />
-          </>
-        )}
-        <Path
-          d="M46 139 L61 139 L59 174 L47 183 L43 156 Z M69 139 L84 139 L87 156 L83 183 L71 174 Z"
-          fill={color('臀腿')}
-        />
-        <Path
-          d="M47 187 L58 181 L55 208 L47 212 Z M72 181 L83 187 L83 212 L75 208 Z"
-          fill={color('小腿')}
-        />
-      </Svg>
-    </View>
-  );
 }
 export function StrengthOverview({
   data,
@@ -222,6 +159,10 @@ export function MuscleDistribution({ data }: { data: GarminStrengthHubData }) {
     .flatMap((m) => m.workouts)
     .filter((w) => w.date >= iso(start) && w.date < iso(end));
   const counts: Record<string, number> = {};
+  const regions: Record<string, number> = {};
+  for (const w of workouts)
+    for (const [name, n] of Object.entries(w.muscle_regions || {}))
+      regions[name] = (regions[name] || 0) + n;
   for (const w of workouts)
     for (const [g, n] of Object.entries(w.muscle_sets || {}))
       counts[g] = (counts[g] || 0) + n;
@@ -268,13 +209,10 @@ export function MuscleDistribution({ data }: { data: GarminStrengthHubData }) {
         分钟 · {fmt(workouts.reduce((n, w) => n + (w.calories || 0), 0))} kcal ·
         容量 {fmt(workouts.reduce((n, w) => n + (w.volume_kg || 0), 0))} kg·次
       </Text>
-      <View style={s.row}>
-        <Body back={false} values={counts} />
-        <Body back values={counts} />
-      </View>
+      <MuscleBody values={regions} />
       <Text style={s.hint}>
         按佳明 ACTIVE
-        有效组统计，肌群按动作类别映射，可能包含热身组；未知动作计入未分类。人体图仅表示肌群分布。
+        有效组统计，肌群按动作类别映射，可能包含热身组；未知动作计入未分类。人体图按动作名称优先匹配主要参与肌群，一组可能涉及多个肌群；显示范围取决于佳明记录的动作明细。
       </Text>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
         {groups.map((g) => (
@@ -302,6 +240,24 @@ export function MuscleDistribution({ data }: { data: GarminStrengthHubData }) {
                 }}
               />
             </View>
+          </View>
+        ))}
+      </View>
+      <Text style={s.title}>细分肌群</Text>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+        {Object.entries(muscleLabels).map(([key, label]) => (
+          <View
+            key={key}
+            style={{
+              width: '46%',
+              padding: 8,
+              borderRadius: 8,
+              backgroundColor: '#F4F7FA',
+            }}
+          >
+            <Text style={s.hint}>
+              {label} · {regions[key] || 0} 组
+            </Text>
           </View>
         ))}
       </View>

@@ -431,6 +431,7 @@ export interface StrengthWorkout extends GarminWorkoutItem {
   duration_seconds?: number;
   volume_kg?: number | null;
   muscle_sets?: Record<string, number>;
+  muscle_regions?: Record<string, number>;
   unweighted_sets?: number;
   sets_available?: boolean;
 }

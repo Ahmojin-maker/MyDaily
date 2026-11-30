@@ -22,6 +22,40 @@ def muscle(category, name):
     return next((group for group, words in GROUPS if any(word in text.upper() for word in words)), "未分类")
 
 
+# These regions represent primary muscle participation inferred from Garmin exercise labels.
+# Specific names take precedence over their broader category.
+REGION_RULES = [
+    (("WRIST_CURL", "FOREARM"), ("forearm",)),
+    (("TRICEPS", "TRICEP", "BENCH_DIP", "DIP"), ("triceps",)),
+    (("BICEPS", "BICEP", "CHIN_UP"), ("biceps",)),
+    (("REVERSE_FLY", "REAR_DELT", "BENT_OVER_LATERAL_RAISE"), ("deltoids",)),
+    (("SHRUG",), ("trapezius",)),
+    (("LATERAL_RAISE", "SHOULDER_PRESS", "OVERHEAD_PRESS", "MILITARY_PRESS", "FRONT_RAISE", "Y_RAISE"), ("deltoids",)),
+    (("BENCH_PRESS", "CHEST_PRESS", "CHEST", "PUSH_UP", "PUSHUP", "FLYE", "FLY", "CABLE_CROSSOVER"), ("chest",)),
+    (("BACK_EXTENSION", "HYPEREXTENSION"), ("lower-back",)),
+    (("PULLDOWN", "PULL_DOWN", "LAT_PULL", "PULL_UP", "ROW"), ("upper-back",)),
+    (("RUSSIAN_TWIST", "SIDE_PLANK", "SIDE_BEND", "OBLIQUE"), ("obliques",)),
+    (("CRUNCH", "SIT_UP", "SITUP", "PLANK", "LEG_RAISE", "ABS"), ("abs",)),
+    (("CALF",), ("calves",)),
+    (("TIBIALIS",), ("tibialis",)),
+    (("HIP_ADDUCTION", "ADDUCTOR", "ADDUCTION"), ("adductors",)),
+    (("LEG_CURL", "HAMSTRING"), ("hamstring",)),
+    (("LEG_EXTENSION",), ("quadriceps",)),
+    (("HIP_THRUST", "HIP_RAISE", "GLUTE", "HIP_ABDUCTION"), ("gluteal",)),
+    (("DEADLIFT", "GOOD_MORNING"), ("hamstring", "gluteal", "lower-back")),
+    (("SQUAT", "LUNGE", "LEG_PRESS", "STEP_UP"), ("quadriceps", "gluteal")),
+    (("CURL",), ("biceps",)),
+]
+
+
+def muscle_regions(category, name):
+    for text in (str(name or "").upper(), str(category or "").upper()):
+        for words, regions in REGION_RULES:
+            if any(word in text for word in words):
+                return regions
+    return ()
+
+
 # Canonical labels are used only to group personal records. Preserve equipment and angle variants.
 RECORD_NAMES = {
     "BENCH_PRESS": "平板杠铃卧推",
@@ -94,6 +128,7 @@ def enrich_strength(client, workouts, translate):
                     json.dump(raw, tmp)
                 Path(tmp.name).replace(path)
             counts = {}
+            regions = {}
             exercises = {}
             volume = 0
             unweighted = 0
@@ -108,6 +143,8 @@ def enrich_strength(client, workouts, translate):
                 identity = record_name(category, name, translate)
                 group = muscle(category, name)
                 counts[group] = counts.get(group, 0) + 1
+                for region in muscle_regions(category, name):
+                    regions[region] = regions.get(region, 0) + 1
                 weight = float(row.get("weight") or 0) / 1000
                 if weight <= 0:
                     unweighted += 1
@@ -119,10 +156,10 @@ def enrich_strength(client, workouts, translate):
                     if not old or weight > old["weight_kg"]:
                         exercises[identity] = {"id":identity, "name":identity,
                             "weight_kg":round(weight,2), "reps":reps, "activity_id":item["id"], "date":item["date"]}
-            item.update(volume_kg=round(volume,1), muscle_sets=counts, unweighted_sets=unweighted, sets_available=True)
+            item.update(volume_kg=round(volume,1), muscle_sets=counts, muscle_regions=regions, unweighted_sets=unweighted, sets_available=True)
             return list(exercises.values())
         except Exception:
-            item.update(volume_kg=None, muscle_sets={}, unweighted_sets=0, sets_available=False)
+            item.update(volume_kg=None, muscle_sets={}, muscle_regions={}, unweighted_sets=0, sets_available=False)
             return []
 
     best = {}
