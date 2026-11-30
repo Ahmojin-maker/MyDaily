@@ -11,6 +11,14 @@ on:
         description: '后端地址（访问口令在 App 设置中填写）'
         required: false
         default: 'https://mydaily-backend.onrender.com'
+      runner:
+        description: '构建机器（ARM 容量不足时可选 Intel，均使用支持当前 SDK 的 macOS 26）'
+        type: choice
+        required: false
+        default: macos-latest
+        options:
+          - macos-latest
+          - macos-26-intel
 
 permissions:
   contents: read
@@ -49,7 +57,7 @@ jobs:
   build-ios:
     needs: version
     if: needs.version.outputs.build == 'true'
-    runs-on: macos-latest
+    runs-on: ${{ inputs.runner || 'macos-latest' }}
     timeout-minutes: 60
     env:
       EXPO_NO_TELEMETRY: '1'

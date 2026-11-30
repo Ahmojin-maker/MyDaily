@@ -36,3 +36,9 @@ GitHub 仓库为 https://github.com/Ahmojin-maker/MyDaily ，main 推送会触�
 iCloud 同步采用用户在系统“文件”中授权的 iCloud 云盘目录，不依赖 CloudKit。Expo Go 重启可能需重新授权；自签独立包通过本地 MyDailyFolder 模块保存安全范围书签。不要为免费自签配置不可用的 CloudKit entitlement。同步实现和边界见 docs/icloud-sync.md。
 
 IPA 更新优先覆盖安装，保留本地缓存与用户数据。保持原始 bundleIdentifier `com.ahmojin.mydaily`，不为了新版本更换应用标识、不添加启动清空数据的逻辑；数据结构变化须迁移。提醒用户自签时沿用原签名账号/团队及最终应用标识，覆盖失败先排查而非要求卸载。Expo Go 与独立包的沙盒不同，首次迁移使用 iCloud 文件夹及同步密钥。
+
+### 构建机器容量不足时的备用入口
+
+2026-11-30 的 v1.20.2 首次手动构建（run 46407796278）在排队后返回 `The job was not acquired by Runner of type hosted even after multiple attempts`，并提示 macOS ARM 容量不足；没有进入代码编译。workflow_dispatch 现支持 runner 选项，默认仍为 macos-latest；遇到该明确容量错误可选标准 macos-26-intel。主机架构变化不改变 generic/platform=iOS 的设备 ARM64 目标。不要使用缺少 Xcode 26.4+ 的旧镜像（Expo SDK 58 最低要求），不要自动切到收费的大型 runner。
+
+镜像与要求来源：https://docs.github.com/en/actions/reference/runners/github-hosted-runners 、https://github.com/actions/runner-images/blob/main/images/macos/macos-26-Readme.md 、https://docs.expo.dev/versions/v58.0.0/ 。这里只修改打包基础设施，不修改 App/后端，因此保留 v1.20.2。
