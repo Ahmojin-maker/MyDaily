@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -61,6 +61,7 @@ import { OvernightStatusCard } from './src/components/OvernightStatusCard';
 import { StrengthHubView } from './src/components/StrengthHubView';
 import { RunningHubView } from './src/components/RunningHubView';
 import { VoiceMemoSection } from './src/components/VoiceMemoSection';
+import { ActivityCalendarPage } from './src/components/ActivityCalendarPage';
 import { SettingsModal } from './src/components/SettingsModal';
 import { LiquidGlassTabBar, type NavTabKey } from './src/components/LiquidGlassTabBar';
 import { SpringPressable } from './src/components/SpringPressable';
@@ -117,9 +118,19 @@ function reminderListId(r: AppleReminderItem) {
   return r.list_id || r.list_title || '提醒事项';
 }
 
+function useRequestGeneration() {
+  const generation = useRef(0);
+  const next = useCallback(() => ++generation.current, []);
+  const snapshot = useCallback(() => generation.current, []);
+  const isCurrent = useCallback((value: number) => generation.current === value, []);
+  return useMemo(() => ({next, snapshot, isCurrent}), [next, snapshot, isCurrent]);
+}
+
 function DashboardScreen() {
   useEffect(startMealSync, []);
-  const [dayOffset, setDayOffset] = useState<0 | -1>(0);
+  const [selectedDate, setSelectedDate] = useState(() => formatDateOffset(0));
+  const [calendarOpen, setCalendarOpen] = useState(false);
+  const loadGeneration = useRequestGeneration();
   const [sport, setSport] = useState<'running' | 'cycling' | 'strength'>('running');
   const [cyclingHub, setCyclingHub] = useState<GarminRunningHubData | null>(null);
   const [cyclingLoading, setCyclingLoading] = useState(true);
@@ -172,10 +183,11 @@ function DashboardScreen() {
     isGlassEffectAPIAvailable() &&
     isLiquidGlassAvailable();
 
-  const dateStr = useMemo(() => formatDateOffset(dayOffset), [dayOffset]);
+  const dateStr = selectedDate;
 
   const loadAll = useCallback(
     async (forceRefresh = false) => {
+      const generation = loadGeneration.next();
       try {
         if (!forceRefresh) setLoading(true);
         setCyclingLoading(true);
@@ -196,6 +208,7 @@ function DashboardScreen() {
           loadAndSyncSubscriptions(),
         ]);
 
+        if (!loadGeneration.isCurrent(generation)) return;
         setEvents(appleRes.events);
         setSystemLists(appleRes.lists);
         setReminders(appleRes.reminders);
@@ -211,7 +224,7 @@ function DashboardScreen() {
           const timePart = garminRes.data.fetched_at?.slice(11, 16) || '';
           setSyncHint(
             `已同步佳明 (${timePart})` +
-              (steps != null ? ` · 今日 ${steps.toLocaleString()} 步` : '') +
+              (steps != null ? ` · 当天 ${steps.toLocaleString()} 步` : '') +
               (!appleRes.calendarGranted || !appleRes.remindersGranted
                 ? ' · 请在系统设置开启日历/提醒权限'
                 : '')
@@ -225,17 +238,19 @@ function DashboardScreen() {
           appleRes.reminders,
           forceRefresh
         );
-        setBrief(aiBrief);
+        if (loadGeneration.isCurrent(generation)) setBrief(aiBrief);
+      } catch {
+        if (loadGeneration.isCurrent(generation)) setSyncHint('加载失败，请下拉重试');
       } finally {
-        setLoading(false);
-        setRefreshing(false);
+        if (loadGeneration.isCurrent(generation)) { setLoading(false); setRefreshing(false); }
       }
     },
-    [dateStr]
+    [dateStr, loadGeneration]
   );
 
   useEffect(() => {
-    loadAll(false);
+    const timer = setTimeout(() => { void loadAll(false); }, 0);
+    return () => clearTimeout(timer);
   }, [loadAll]);
 
   const handlePullRefresh = () => {
@@ -244,19 +259,23 @@ function DashboardScreen() {
     loadAll(true);
   };
 
-  const handleSwitchDay = (nextOffset: 0 | -1) => {
-    if (nextOffset !== dayOffset) {
-      Haptics.selectionAsync().catch(() => {});
-      setDayOffset(nextOffset);
-    }
+  const handleSelectDate = (day: string) => {
+    setCalendarOpen(false);
+    setActiveTab('today');
+    if (day === dateStr) return;
+    loadGeneration.next();
+    setHealth(null); setBrief(null); setEvents([]); setReminders([]); setVoiceNotes([]);
+    setSyncHint(''); setLoading(true); setRefreshing(false); setBriefRefreshing(false);
+    setSelectedDate(day);
+    Haptics.selectionAsync().catch(() => {});
   };
 
   const handleForceBrief = async () => {
     setBriefRefreshing(true);
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    const generation = loadGeneration.snapshot();
     const updated = await fetchDailyBrief(dateStr, health, events, reminders, true);
-    if (updated) setBrief(updated);
-    setBriefRefreshing(false);
+    if (loadGeneration.isCurrent(generation)) { if (updated) setBrief(updated); setBriefRefreshing(false); }
   };
 
   const handleToggleReminder = async (item: AppleReminderItem) => {
@@ -483,19 +502,19 @@ function DashboardScreen() {
       {/* Top Header Bar */}
       <View style={styles.topBar}>
         <View style={styles.daySwitchRow}>
-          <SpringPressable scaleDown={0.94} onPress={() => handleSwitchDay(-1)}>
-            <Text style={dayOffset === -1 ? styles.dayActiveTxt : styles.dayMutedTxt}>
-              昨天
+          <SpringPressable scaleDown={0.94} onPress={() => handleSelectDate(formatDateOffset(dateStr === formatDateOffset(0) ? -1 : 0))}>
+            <Text style={styles.dayMutedTxt}>
+              {dateStr === formatDateOffset(0) ? '昨天' : '今天'}
             </Text>
           </SpringPressable>
 
           <SpringPressable
             style={styles.todayTitleWrap}
             scaleDown={0.94}
-            onPress={() => handleSwitchDay(0)}
+            onPress={() => setCalendarOpen(true)}
           >
-            <Text style={dayOffset === 0 ? styles.dayActiveTxt : styles.dayMutedTxt}>
-              今天
+            <Text style={styles.dayActiveTxt}>
+              {dateStr === formatDateOffset(0) ? '今天' : dateStr === formatDateOffset(-1) ? '昨天' : dateStr.slice(2).replaceAll('-', '/')}
             </Text>
             <Ionicons
               name="chevron-down"
@@ -509,13 +528,13 @@ function DashboardScreen() {
         {canUseGlassBtn ? (
           <GlassContainer spacing={8} style={styles.topRightIcons}>
             {renderTopRightIcon('add', 23, () => setAddTodoOpen(true))}
-            {renderTopRightIcon('sync-outline', 19, handlePullRefresh)}
+            {renderTopRightIcon('sync-outline', 19, () => handlePullRefresh())}
             {renderTopRightIcon('settings-outline', 19, () => setSettingsOpen(true))}
           </GlassContainer>
         ) : (
           <View style={styles.topRightIcons}>
             {renderTopRightIcon('add', 23, () => setAddTodoOpen(true))}
-            {renderTopRightIcon('sync-outline', 19, handlePullRefresh)}
+            {renderTopRightIcon('sync-outline', 19, () => handlePullRefresh())}
             {renderTopRightIcon('settings-outline', 19, () => setSettingsOpen(true))}
           </View>
         )}
@@ -615,7 +634,7 @@ function DashboardScreen() {
               style={styles.sectionCard}
             >
               <View style={styles.cardHeaderRow}>
-                <Text style={styles.sectionTitle}>今天的重点</Text>
+                <Text style={styles.sectionTitle}>{dateStr === formatDateOffset(0) ? '今天的重点' : '当天的重点'}</Text>
                 <Pressable accessibilityRole="button" accessibilityState={{expanded: manageFocus}} hitSlop={6}
                   onPress={() => setManageFocus(v => !v)}>
                   <Text style={{color:'#0369A1',fontWeight:'600'}}>{manageFocus ? '完成' : '筛选待办'}</Text>
@@ -708,7 +727,7 @@ function DashboardScreen() {
             {/* 4. "今天的时段" Section */}
             <Animated.View entering={ENTER_SPRING(125)} layout={LAYOUT_SPRING}>
               <View style={styles.timelineHeaderRow}>
-                <Text style={styles.sectionTitle}>今天的时段</Text>
+                <Text style={styles.sectionTitle}>{dateStr === formatDateOffset(0) ? '今天的时段' : '当天的时段'}</Text>
                 <Text style={styles.updatedTimeTxt}>
                   共 {timelineBlocks.length} 个时段记录
                 </Text>
@@ -717,7 +736,7 @@ function DashboardScreen() {
               {timelineBlocks.length === 0 ? (
                 <View style={styles.emptyTimelineCard}>
                   <Text style={styles.emptyTimelineTxt}>
-                    今天时间很充裕，没有固定时间块的会议或语音记录
+                    当天没有固定时间块的会议或语音记录
                   </Text>
                 </View>
               ) : (
@@ -1018,6 +1037,7 @@ function DashboardScreen() {
         />
       </KeyboardAwareSheet>
 
+      {calendarOpen ? <ActivityCalendarPage visible selectedDate={dateStr} onClose={() => setCalendarOpen(false)} onSelectDate={handleSelectDate} /> : null}
       {/* Settings Modal */}
       <SettingsModal
         visible={settingsOpen}

@@ -114,12 +114,12 @@ export const HealthBentoRow: React.FC<Props> = ({ health, loading, onPressCard }
           </Text>
         </View>
         <Text style={styles.subHint} numberOfLines={1}>
-          {heart?.latest_hr ? `当前 ${heart.latest_hr} bpm` : '全天监测'}
+          {heart?.resting_hr != null ? `静息 ${heart.resting_hr} bpm` : '静息 -- bpm'}
         </Text>
 
         <View style={styles.metricLine}>
-          <Text style={styles.bigNum}>{heart?.resting_hr ?? '--'}</Text>
-          <Text style={styles.unitTxt}>静息</Text>
+          <Text style={styles.bigNum}>{heart?.latest_hr ?? '--'}</Text>
+          <Text style={styles.unitTxt}>当前</Text>
         </View>
 
         <View style={styles.hrvRow}>

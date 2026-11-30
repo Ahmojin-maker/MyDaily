@@ -1,6 +1,6 @@
 import { Platform } from 'react-native';
 import * as Calendar from 'expo-calendar/legacy';
-import type { AppleEventItem, AppleReminderItem } from '../types';
+import type { AppleEventItem, AppleReminderItem, CalendarEvent } from '../types';
 
 function toClock(d: string | Date | undefined | null): string {
   if (!d) return '';
@@ -272,4 +272,16 @@ export async function createAppleReminder(
     dueDate,
   });
   return true;
+}
+
+export async function readMonthCalendar(month:string):Promise<{events:CalendarEvent[];granted:boolean}> {
+  if(Platform.OS!=='ios')return {events:[],granted:false};
+  const permission=await Calendar.requestCalendarPermissionsAsync();
+  if(!permission.granted)return {events:[],granted:false};
+  const [year,num]=month.split('-').map(Number);
+  const calendars=await Calendar.getCalendarsAsync(Calendar.EntityTypes.EVENT);
+  if(!calendars.length)return {events:[],granted:true};
+  const events=await Calendar.getEventsAsync(calendars.map(c=>c.id),new Date(year,num-1,1),new Date(year,num,1));
+  return {granted:true,events:events.map(e=>({id:e.id,title:e.title||'日历活动',
+    start:new Date(e.startDate).toISOString(),end:new Date(e.endDate).toISOString(),location:e.location||''}))};
 }

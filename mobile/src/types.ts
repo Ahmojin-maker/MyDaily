@@ -447,3 +447,12 @@ export interface GarminStrengthHubData {
   week_duration: string;
   months: {month:string;count:number;duration_text:string;calories:number;workouts:StrengthWorkout[]}[];
 }
+
+export interface ActivityCalendarWorkout extends GarminWorkoutItem {
+  sport: 'running' | 'cycling' | 'strength' | 'other';
+  volume_kg?: number | null;
+  sets_available?: boolean;
+  location?: string;
+}
+export interface ActivityCalendarData { month:string; workouts: ActivityCalendarWorkout[]; }
+export interface CalendarEvent { id:string; title:string; start:string; end:string; location:string; }

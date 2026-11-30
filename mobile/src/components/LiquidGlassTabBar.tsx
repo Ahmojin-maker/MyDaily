@@ -123,12 +123,10 @@ export const LiquidGlassTabBar: React.FC<Props> = ({
       badgeCount: eventsCount,
     },
     {
-      key: 'todos',
-      label: '待办',
-      activeIcon: 'checkbox',
-      inactiveIcon: 'checkbox-outline',
-      badgeCount: incompleteCount,
-      activeTint: '#4F46E5',
+      key: 'health',
+      label: '体重饮食',
+      activeIcon: 'nutrition',
+      inactiveIcon: 'nutrition-outline',
     },
     {
       key: 'run',
@@ -138,18 +136,20 @@ export const LiquidGlassTabBar: React.FC<Props> = ({
       activeTint: '#059669',
     },
     {
+      key: 'todos',
+      label: '待办',
+      activeIcon: 'checkbox',
+      inactiveIcon: 'checkbox-outline',
+      badgeCount: incompleteCount,
+      activeTint: '#4F46E5',
+    },
+    {
       key: 'subs',
       label: '订阅',
       activeIcon: 'card',
       inactiveIcon: 'card-outline',
       badgeCount: dueSubsCount,
       activeTint: '#0284C7',
-    },
-    {
-      key: 'health',
-      label: '佳明',
-      activeIcon: 'fitness',
-      inactiveIcon: 'fitness-outline',
     },
   ];
 

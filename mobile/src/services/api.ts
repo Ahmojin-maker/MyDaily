@@ -7,6 +7,7 @@ import type {
   GarminDailyData,
   GarminRunningHubData,
   GarminStrengthHubData,
+  ActivityCalendarData,
   GarminWorkoutDetail,
   VoiceNoteItem,
 } from '../types';
@@ -409,6 +410,21 @@ export async function fetchGarminStrengthHub(refresh = false): Promise<{data: Ga
   } catch (e) {
     const cached = await AsyncStorage.getItem(key);
     if (cached) return {data: JSON.parse(cached),offline:true};
+    throw e;
+  }
+}
+
+export async function fetchActivityCalendar(month:string,refresh=false):Promise<{data:ActivityCalendarData;offline:boolean}> {
+  const key='mydaily_calendar_'+month;
+  try {
+    const res=await fetchWithTimeout((await getServerUrl())+'/api/garmin/calendar?month='+encodeURIComponent(month)+'&refresh='+refresh,{headers:await buildAuthHeaders()},60000);
+    if(!res.ok)throw new Error('运动日历加载失败，请重试');
+    const data:ActivityCalendarData=await res.json();
+    await AsyncStorage.setItem(key,JSON.stringify(data));
+    return {data,offline:false};
+  } catch(e) {
+    const cached=await AsyncStorage.getItem(key);
+    if(cached)return {data:JSON.parse(cached),offline:true};
     throw e;
   }
 }

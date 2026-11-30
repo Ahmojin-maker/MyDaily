@@ -1670,3 +1670,32 @@ def fetch_strength_hub(client: Garmin, force_refresh: bool = False) -> dict[str,
             "total_calories":round(total_calories), "week_count":len(weekly),
             "week_duration":_format_duration_cn(sum(row["duration_seconds"] for row in weekly)) or "0分钟",
             "months":result}
+
+
+def fetch_activity_calendar(client: Garmin, month: str, refresh: bool = False) -> dict[str, Any]:
+    datetime.strptime(month, "%Y-%m")
+    activities = _sync_all_activities_cached(client, force_refresh=refresh)
+    workouts = []
+    strength = []
+    for activity in activities:
+        start = str(activity.get("startTimeLocal") or "")
+        if start[:7] != month:
+            continue
+        item = _parse_workout(activity)
+        item["duration_seconds"] = float(activity.get("duration") or 0)
+        if "strength" in item["type_key"]:
+            item["sport"] = "strength"
+            strength.append(item)
+        elif _matches_sport(item["type_key"], "running"):
+            item["sport"] = "running"
+        elif _matches_sport(item["type_key"], "cycling"):
+            item["sport"] = "cycling"
+        else:
+            item["sport"] = "other"
+        item["location"] = activity.get("locationName") or ""
+        workouts.append(item)
+    if strength:
+        from strength_analytics import enrich_strength
+        enrich_strength(client, strength, _translate_exercise_name)
+    workouts.sort(key=lambda item:(item["date"],item["start_time"]))
+    return {"month":month, "workouts":workouts}

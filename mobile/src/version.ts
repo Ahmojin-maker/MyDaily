@@ -1,4 +1,4 @@
-export const APP_VERSION = '1.17.9';
+export const APP_VERSION = '1.18.0';
 
 export interface DevelopmentAttribution {
   platform: string;
@@ -16,6 +16,13 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG_HISTORY: ChangelogEntry[] = [
+  {
+    version: '1.18.0',
+    date: '2026-11-30',
+    development: [{ platform: 'Codex', model: 'GPT-6', reasoning: '未提供', source: '当前会话系统身份；具体型号与推理强度未提供' }],
+    title: '生活日历与体重饮食入口',
+    changes: ["心率卡片保持排版，大字显示当前最近同步心率，小字显示静息心率。", "底栏依次调整为今天、体重饮食、运动、待办、订阅。", "新增生活日历：可跳转历史年月，逐日显示跑步和骑行距离、健身容量以及手机日历活动和地点，选择任意过去日期回看首页。", "为日期切换加入异步结果隔离，避免较早请求覆盖所选日期；运动日历支持本机离线缓存，缺少训练明细时标注未知容量。"],
+  },
   {
     version: '1.17.9',
     date: '2026-11-30',
