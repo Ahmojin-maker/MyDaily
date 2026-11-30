@@ -1,6 +1,8 @@
+import { isRunningInExpoGo } from 'expo';
 import { Directory, File } from 'expo-file-system';
 import { requireOptionalNativeModule } from 'expo-modules-core';
 interface FolderModule {
+  pickerRevision?: number;
   pickAsync?: () => Promise<FolderAccess>;
   bookmarkAsync(uri: string): Promise<string>;
   resolveAsync(bookmark: string): Promise<string>;
@@ -13,11 +15,10 @@ export const remembersFolder = Boolean(native);
 export type FolderAccess = { uri: string; bookmark?: string };
 export async function pickFolder(): Promise<FolderAccess> {
   if (native?.pickAsync) return native.pickAsync();
+  if (native || !isRunningInExpoGo())
+    throw new Error('当前安装包缺少原生目录选择接口，请覆盖安装最新 IPA 后重试');
   const directory = await Directory.pickDirectoryAsync();
-  return {
-    uri: directory.uri,
-    bookmark: native ? await native.bookmarkAsync(directory.uri) : undefined,
-  };
+  return { uri: directory.uri };
 }
 export async function restoreFolder(
   access: FolderAccess,

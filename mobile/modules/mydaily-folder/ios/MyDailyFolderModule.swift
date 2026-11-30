@@ -9,6 +9,7 @@ public class MyDailyFolderModule: Module {
 
   public func definition() -> ModuleDefinition {
     Name("MyDailyFolder")
+    Constant("pickerRevision") { 3 }
     AsyncFunction("pickAsync") { (promise: Promise) in
       guard self.folderPicker == nil else {
         promise.reject(self.failure("文件夹选择器已打开，请先完成或取消"))
@@ -104,13 +105,30 @@ private final class FolderPickerSession: NSObject, UIDocumentPickerDelegate, UIA
     self.promise = promise
     self.completed = completed
   }
+  private var pickerWindow: UIWindow?
+  private weak var previousWindow: UIWindow?
+
   func present(from presenter: UIViewController) {
+    guard let scene = presenter.view.window?.windowScene else {
+      fail("无法取得当前窗口，请关闭设置后重试")
+      return
+    }
+    // Present outside RCTModalHostViewController. Its presentation lifecycle must not
+    // own the document picker or intercept the provider's dismissal transition.
+    previousWindow = scene.windows.first(where: { $0.isKeyWindow })
+    let window = UIWindow(windowScene: scene)
+    window.windowLevel = UIWindow.Level(rawValue: UIWindow.Level.normal.rawValue + 1)
+    let host = UIViewController()
+    host.view.backgroundColor = .systemBackground
+    window.rootViewController = host
+    pickerWindow = window
+    window.makeKeyAndVisible()
     let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.folder], asCopy: false)
     picker.delegate = self
     picker.allowsMultipleSelection = false
     picker.shouldShowFileExtensions = true
     picker.modalPresentationStyle = .fullScreen
-    presenter.present(picker, animated: true)
+    host.present(picker, animated: true)
     picker.presentationController?.delegate = self
   }
   func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
@@ -120,18 +138,20 @@ private final class FolderPickerSession: NSObject, UIDocumentPickerDelegate, UIA
       self.close(controller) { self.fail("未返回文件夹，请重试") }
       return
     }
-    guard url.startAccessingSecurityScopedResource() else {
-      self.close(controller) { self.fail("系统未授予目录访问权限，请重新选择 iCloud 云盘中的文件夹") }
-      return
-    }
-    // Dismiss the picker before any iCloud/file-provider I/O. Never block the UI thread.
+    // Even startAccessingSecurityScopedResource may consult a file provider. Do not
+    // perform any provider work on the main thread while its Open button is active.
     self.close(controller) {
       DispatchQueue.main.asyncAfter(deadline: .now() + 20) {
         if !self.settled { self.fail("文件夹授权响应超时，请检查网络与 iCloud 云盘后重试") }
       }
       DispatchQueue.global(qos: .userInitiated).async {
-        defer { url.stopAccessingSecurityScopedResource() }
-        let result = Result { try url.bookmarkData(options: .minimalBookmark, includingResourceValuesForKeys: nil, relativeTo: nil).base64EncodedString() }
+        let result = Result { () throws -> String in
+          let access = url.startAccessingSecurityScopedResource()
+          // Sandbox-local folders legitimately return false: read/write will check
+          // real access. A false return alone does not prove authorization failure.
+          defer { if access { url.stopAccessingSecurityScopedResource() } }
+          return try url.bookmarkData(options: .minimalBookmark, includingResourceValuesForKeys: nil, relativeTo: nil).base64EncodedString()
+        }
         DispatchQueue.main.async {
           guard !self.settled else { return }
           switch result {
@@ -139,8 +159,8 @@ private final class FolderPickerSession: NSObject, UIDocumentPickerDelegate, UIA
             self.settled = true
             self.promise.resolve(["uri": url.absoluteString, "bookmark": bookmark])
             self.completed()
-          case .failure:
-            self.fail("无法保存文件夹授权，请重新选择 iCloud 云盘中的文件夹")
+          case .failure(let error):
+            self.fail("无法保存文件夹授权：" + error.localizedDescription)
           }
         }
       }
@@ -161,6 +181,7 @@ private final class FolderPickerSession: NSObject, UIDocumentPickerDelegate, UIA
     let once = {
       guard !called else { return }
       called = true
+      self.releaseWindow()
       completion()
     }
     guard controller.presentingViewController != nil else { once(); return }
@@ -172,9 +193,19 @@ private final class FolderPickerSession: NSObject, UIDocumentPickerDelegate, UIA
     // Never strand the authorization promise on a missing transition callback.
     DispatchQueue.main.asyncAfter(deadline: .now() + 1, execute: once)
   }
+  private func releaseWindow() {
+    pickerWindow?.isHidden = true
+    pickerWindow?.rootViewController = nil
+    pickerWindow = nil
+    if previousWindow?.windowScene?.activationState == .foregroundActive {
+      previousWindow?.makeKey()
+    }
+    previousWindow = nil
+  }
   private func fail(_ message: String) {
     guard !settled else { return }
     settled = true
+    releaseWindow()
     promise.reject(NSError(domain: "MyDailyFolder", code: 2, userInfo: [NSLocalizedDescriptionKey: message]))
     completed()
   }

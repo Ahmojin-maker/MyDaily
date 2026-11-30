@@ -1,4 +1,4 @@
-export const APP_VERSION = '1.20.1';
+export const APP_VERSION = '1.20.2';
 
 export interface DevelopmentAttribution {
   platform: string;
@@ -16,6 +16,7 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG_HISTORY: ChangelogEntry[] = [
+  { version:'1.20.2',date:'2026-11-30',title:'修复文件夹选择窗口与授权线程',development:[{platform:'Codex',model:'GPT-6',reasoning:'未提供',source:'当前会话系统身份；具体型号与推理强度未提供'}],changes:["针对目录选择页“打开”无响应：原生选择器改用独立 UIWindow 承载，隔离 React Native 设置弹窗的展示与关闭生命周期。", "目录安全范围访问与书签生成全部转至后台，在访问文件提供器前关闭选择器并恢复原窗口；取消、错误与关闭回调保持只完成一次。", "补充原位文档访问声明；独立包缺少目录原生接口时明确提示覆盖安装，不再静默退回旧选择器。", "按本次明确要求手动构建 v1.20.2 修复 IPA，包含 v1.20.1 的设置分组与版本历史整理；应用标识不变，沿用原签名覆盖安装。真机文件提供器行为仍需安装后复测。"]},
   { version:'1.20.1', date:'2026-11-30',
     development:[{platform:'Codex',model:'GPT-6',reasoning:'未提供',source:'当前会话系统身份；具体型号与推理强度未提供'}],
     title:'整理设置分组与版本历史',
