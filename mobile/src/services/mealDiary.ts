@@ -1,4 +1,4 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import AsyncStorage, { subscribeStorage } from './syncedStorage';
 import { AppState } from 'react-native';
 import type foods from './foods.json';
 import { getApiToken } from './api';
@@ -43,6 +43,7 @@ export function changeDiary(fn: (current: Diary) => Diary) {
   writes = change.catch(() => {});
   return change;
 }
+subscribeStorage(keys => { if (keys.includes(key)) { void loadDiary().then(value => { subscribers.forEach(sub => sub(value)); schedule(1000); }).catch(() => {}); } });
 let active = false;
 let timer: ReturnType<typeof setTimeout> | undefined;
 function schedule(delay: number) {
@@ -144,7 +145,7 @@ export async function syncMeals() {
       ...current,
       days: {
         ...current.days,
-        [day]: current.days[day].map((row) =>
+        [day]: (current.days[day] || []).map((row) =>
           row.id === entry.id ? { ...row, ...update } : row,
         ),
       },

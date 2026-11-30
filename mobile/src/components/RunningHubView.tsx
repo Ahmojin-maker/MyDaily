@@ -7,7 +7,7 @@ import {
   Text,
   View,
 } from 'react-native';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import AsyncStorage, { subscribeStorage } from '../services/syncedStorage';
 import * as ImagePicker from 'expo-image-picker';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
@@ -54,6 +54,7 @@ export const RunningHubView: React.FC<Props> = ({
   const [avatar, setAvatar] = useState<string | null>(null);
   useEffect(() => {
     AsyncStorage.getItem('runnerAvatar').then(setAvatar).catch(() => {});
+    return subscribeStorage(keys => { if (keys.includes('runnerAvatar')) void AsyncStorage.getItem('runnerAvatar').then(setAvatar).catch(() => {}); });
   }, []);
   async function pickAvatar() {
     try {

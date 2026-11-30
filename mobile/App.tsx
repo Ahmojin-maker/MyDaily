@@ -12,7 +12,9 @@ import {
   View,
 } from 'react-native';
 import { startMealSync } from './src/services/mealDiary';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import AsyncStorage, { subscribeStorage } from './src/services/syncedStorage';
+import { hiddenLocalIds, normalizeHiddenLists, toggleHiddenList } from './src/services/reminderPreferences';
+import { startCloudSync } from './src/services/icloudSync';
 import { StatusBar } from 'expo-status-bar';
 import * as SystemUI from 'expo-system-ui';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
@@ -89,7 +91,7 @@ function formatDateOffset(offsetDays: number): string {
   return `${y}-${m}-${d}`;
 }
 
-function useHiddenLists(storageKey: string) {
+function useHiddenLists(storageKey: string, lists: { id: string; title: string }[]) {
   const [hiddenLists, setHiddenLists] = useState<string[] | null>(null);
   const [savingLists, setSavingLists] = useState(false);
   useEffect(() => {
@@ -97,10 +99,18 @@ function useHiddenLists(storageKey: string) {
       const ids: unknown = raw ? JSON.parse(raw) : [];
       setHiddenLists(Array.isArray(ids) ? ids.filter(id => typeof id === 'string') : []);
     }).catch(() => setHiddenLists([]));
+    return subscribeStorage(keys => { if (keys.includes(storageKey)) { void AsyncStorage.getItem(storageKey).then(raw => { const ids: unknown = raw ? JSON.parse(raw) : []; setHiddenLists(Array.isArray(ids) ? ids.filter(id => typeof id === 'string') : []); }).catch(() => {}); } });
   }, [storageKey]);
+  useEffect(() => {
+    if (!hiddenLists || !lists.length) return;
+    const normalized = normalizeHiddenLists(hiddenLists, lists);
+    if (JSON.stringify(normalized) !== JSON.stringify(hiddenLists)) {
+      void AsyncStorage.setItem(storageKey, JSON.stringify(normalized)).then(() => setHiddenLists(normalized)).catch(() => {});
+    }
+  }, [hiddenLists, lists, storageKey]);
   async function toggleList(id: string) {
     if (!hiddenLists || savingLists) return;
-    const next = hiddenLists.includes(id) ? hiddenLists.filter(key => key !== id) : [...hiddenLists, id];
+    const next = toggleHiddenList(hiddenLists, id, lists);
     setSavingLists(true);
     try {
       await AsyncStorage.setItem(storageKey, JSON.stringify(next));
@@ -111,7 +121,7 @@ function useHiddenLists(storageKey: string) {
       setSavingLists(false);
     }
   }
-  return {hiddenLists, savingLists, toggleList};
+  return {hiddenLists: hiddenLists ? hiddenLocalIds(hiddenLists, lists) : null, savingLists, toggleList};
 }
 
 function reminderListId(r: AppleReminderItem) {
@@ -127,6 +137,7 @@ function useRequestGeneration() {
 }
 
 function DashboardScreen() {
+  useEffect(startCloudSync, []);
   useEffect(startMealSync, []);
   const [selectedDate, setSelectedDate] = useState(() => formatDateOffset(0));
   const [calendarOpen, setCalendarOpen] = useState(false);
@@ -138,8 +149,8 @@ function DashboardScreen() {
   const [systemLists, setSystemLists] = useState<{ id: string; title: string }[]>([]);
   const [manageLists, setManageLists] = useState(false);
   const [manageFocus, setManageFocus] = useState(false);
-  const {hiddenLists, savingLists, toggleList} = useHiddenLists(HIDDEN_LISTS_KEY);
-  const focusLists = useHiddenLists('mydaily.hiddenFocusReminderListIds');
+  const {hiddenLists, savingLists, toggleList} = useHiddenLists(HIDDEN_LISTS_KEY, systemLists);
+  const focusLists = useHiddenLists('mydaily.hiddenFocusReminderListIds', systemLists);
   const [collapsedLists, setCollapsedLists] = useState<Record<string, boolean>>({});
   const [todoSubMode, setTodoSubMode] = useState<'reminders' | 'voice'>('reminders');
 
@@ -252,6 +263,8 @@ function DashboardScreen() {
     const timer = setTimeout(() => { void loadAll(false); }, 0);
     return () => clearTimeout(timer);
   }, [loadAll]);
+
+  useEffect(() => subscribeStorage(() => { void loadAll(false); }), [loadAll]);
 
   const handlePullRefresh = () => {
     setRefreshing(true);

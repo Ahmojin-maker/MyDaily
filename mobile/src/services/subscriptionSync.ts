@@ -1,4 +1,4 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import AsyncStorage, { deletedSubscription } from './syncedStorage';
 import { Platform } from 'react-native';
 import * as Calendar from 'expo-calendar/legacy';
 import * as DocumentPicker from 'expo-document-picker';
@@ -264,7 +264,7 @@ export async function loadAndSyncSubscriptions(): Promise<{
     for (const rem of icloudReminders) {
       if (rem.completed) continue;
       const parsed = parseSubFromNotes(rem.notes);
-      if (parsed) {
+      if (parsed && !(await deletedSubscription(parsed.id))) {
         parsed.icloudReminderId = rem.id || null;
         cloudMap.set(parsed.id, parsed);
       }

@@ -8,7 +8,7 @@ import {
   Text,
   View,
 } from 'react-native';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import AsyncStorage, { subscribeStorage } from '../services/syncedStorage';
 import { Ionicons } from '@expo/vector-icons';
 import type { GarminGearItem } from '../types';
 
@@ -80,6 +80,7 @@ export function GearCard({
       live = false;
     };
   }, [storageKey, retry]);
+  useEffect(() => subscribeStorage(keys => { if (keys.includes(storageKey)) setRetry(value => value + 1); }), [storageKey]);
   const ordered = orderedGear(
     gear,
     editing ? draft.order : preferences?.order || [],

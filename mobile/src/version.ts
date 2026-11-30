@@ -1,4 +1,4 @@
-export const APP_VERSION = '1.18.0';
+export const APP_VERSION = '1.19.0';
 
 export interface DevelopmentAttribution {
   platform: string;
@@ -16,6 +16,12 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG_HISTORY: ChangelogEntry[] = [
+  {
+    version: '1.19.0', date: '2026-11-30',
+    development: [{platform: 'Codex', model: 'GPT-6', reasoning: '未提供', source: '当前会话系统身份；具体型号与推理强度未提供'}],
+    title: 'iCloud 文件夹同步与功能版 IPA 自动构建',
+    changes: ["新增 iCloud 云盘文件夹同步：离线保存后同步，覆盖饮食记录、自定义食物、订阅、头像、待办筛选、装备偏好和连接设置。", "同步文件使用 AES-GCM 加密；按记录合并并保留删除标记，迁移原有本机数据，避免旧设备覆盖整份日记；同步密钥保存在钥匙串。", "Expo 预览支持选择文件夹后同步，自签独立包加入文件夹授权书签；设置显示真实写入状态、重试与停止同步，云盘上传由系统完成。", "固化 IPA 规则：第二位功能版本变化时自动构建自签用未签名 IPA；第三位补丁更新跳过构建，继续使用 Expo 预览。"],
+  },
   {
     version: '1.18.0',
     date: '2026-11-30',

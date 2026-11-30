@@ -1,4 +1,4 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import AsyncStorage from './syncedStorage';
 import { Platform } from 'react-native';
 import type {
   AppleEventItem,

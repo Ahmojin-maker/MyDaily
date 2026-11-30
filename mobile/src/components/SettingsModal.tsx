@@ -17,6 +17,7 @@ import {
   setApiToken,
   setServerUrl,
 } from '../services/api';
+import { CloudSyncPanel } from './CloudSyncPanel';
 import { XunjiConnection } from './XunjiConnection';
 import { APP_VERSION, CHANGELOG_HISTORY } from '../version';
 import { KeyboardAwareSheet } from './KeyboardAwareSheet';
@@ -141,6 +142,7 @@ export const SettingsModal: React.FC<Props> = ({ visible, onClose, onSaved }) =>
         </View>
       )}
 
+      <CloudSyncPanel />
       <XunjiConnection />
 
       {/* In-App Changelog Toggle & List */}
