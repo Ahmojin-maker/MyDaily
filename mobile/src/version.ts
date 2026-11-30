@@ -1,4 +1,4 @@
-export const APP_VERSION = '1.17.2';
+export const APP_VERSION = '1.17.3';
 
 export interface ChangelogEntry {
   version: string;
@@ -8,6 +8,7 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG_HISTORY: ChangelogEntry[] = [
+  { version: '1.17.3', date: '2026-11-30', title: '修复文字渲染警告', changes: ['修复运动记录可选指标为0时，条件渲染将数字直接输出到容器而触发文字渲染警告的问题。'] },
   { version: '1.17.2', date: '2026-11-30', title: '细化人体肌群图', changes: ['采用 MIT 开源精细人体矢量素材，细分16个肌群区域，支持点选名称和组数，并按佳明动作名称映射细分肌群。'] },
   { version: '1.17.1', date: '2026-11-30', title: '合并动作重量纪录', changes: ['合并健身最大重量纪录中的同义动作名称，卧推统一为平板杠铃卧推，每个动作只显示一条最大重量及对应训练。'] },
   { version: '1.17.0', date: '2026-11-30', title: '健身容量与肌群统计', changes: ['健身新增本周时长、按重量乘次数着色的月历、周月年肌群分布与人体示意图，以及可打开原训练的动作最大重量纪录。'] },

@@ -103,7 +103,7 @@ const WorkoutRow: React.FC<{
             <Ionicons name="chevron-forward" size={16} color="#94A3B8" />
           </View>
           <Text style={styles.workoutSummary}>{w.summary_line}</Text>
-          {(w.max_hr || w.training_load || w.vo2max) && (
+          {!!(w.max_hr || w.training_load || w.vo2max) && (
             <Text style={styles.workoutSubMeta}>
               {[
                 `时长 ${w.duration_text}`,
