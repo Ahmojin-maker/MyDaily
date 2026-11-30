@@ -44,3 +44,9 @@ Expo Go 重启后需重新选择目录。自签独立包的本地 `MyDailyFolder
 GitHub Actions `.github/workflows/build-ios-ipa.yml` 对 main 推送比较前后 X.Y：功能版/大版本变化时编译 Release 产物 `MyDaily-vX.Y.Z-unsigned.ipa`，仅 Z 变化跳过；手动补打包通过 workflow_dispatch。构建使用 macOS、Expo prebuild、CocoaPods 和无签名 Xcode 编译，无须在 CI 配置 Apple 账号。下载后由用户自签安装。构建成功之前不得声称 IPA 已就绪。
 
 IPA 不内嵌 API_SECRET_TOKEN；安装后在设置填写口令，或通过本次加密 iCloud 文件夹同步恢复。预览继续使用 Expo Go；补丁不会自动改变手机里已经安装的旧 IPA。
+
+## v1.19.1 目录选择故障排查
+
+独立包优先使用 MyDailyFolder.pickAsync：代理由模块强引用，UIKit 回调确认目录后显式关闭选择器，再在后台生成书签。取消及失败均返回错误，不静默挂起。Expo 预览及旧模块仍保留 Expo 目录选择器后备路径。文件操作使用独立并发队列配合 NSFileCoordinator，避免阻塞 Expo 共用串行队列；连接界面显示选择/读取/写入阶段，云盘操作超时会提示重试。首次写入目录标识前先存本机钥匙串密钥，以便迟到的云盘写入也能在重试时恢复。
+
+此修复必须重新安装包含原生改动的 IPA，可保持原应用标识和签名团队覆盖安装。不能通过 Expo 刷新修改旧 IPA 内的原生模块。本次手动补打修复包用于排障，不改变补丁默认跳过 IPA 构建的规则。iPhone 上“打开”按钮回调及真实文件授权仍须用户真机复测，编译成功不等于真机故障已消失。

@@ -92,15 +92,51 @@ function manifest(raw: string): Manifest {
     throw new Error('同步目录标识不支持，请勿覆盖原文件');
   return value;
 }
+async function folderOperation<T>(
+  operation: Promise<T>,
+  stage: string,
+): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      operation,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(
+          () =>
+            reject(
+              new Error(
+                `${stage}超时，请检查 iCloud 云盘文件是否下载完成后重试`,
+              ),
+            ),
+          25000,
+        );
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 export async function connectCloud(syncKey: string) {
   if (configuring) return;
   configuring = true;
+  let stage = '选择文件夹';
   try {
+    update({
+      ...status,
+      state: 'authorization',
+      message: '请在 iCloud 云盘中进入目标目录，再点右上角「打开」',
+    });
     if (running) await running;
     if (Platform.OS !== 'ios')
       throw new Error('请在 iPhone / iPad 中选择 iCloud 云盘');
     const access = await pickFolder();
-    const raw = await readText(access, MANIFEST);
+    stage = '读取文件夹';
+    update({
+      ...status,
+      state: 'syncing',
+      message: '已选择文件夹，正在读取同步标识…',
+    });
+    const raw = await folderOperation(readText(access, MANIFEST), stage);
     const existing = raw ? manifest(raw) : null;
     if (syncKey && !/^[a-fA-F0-9]{64}$/.test(syncKey.trim()))
       throw new Error('同步密钥应为 64 位十六进制字符');
@@ -119,18 +155,24 @@ export async function connectCloud(syncKey: string) {
     if (existing && (await unseal(existing.check, key)) !== CHECK)
       throw new Error('同步密钥不匹配');
     const vault = existing?.vault ?? randomUUID();
-    if (!existing)
-      await writeText(
-        access,
-        MANIFEST,
-        JSON.stringify({
-          format: 'MyDailyVault',
-          version: 1,
-          vault,
-          check: await seal(CHECK, key),
-        }),
-      );
+    stage = '保存同步密钥';
     await SecureStore.setItemAsync(secureKey(vault), await key.encoded('hex'));
+    stage = '写入同步标识';
+    if (!existing)
+      await folderOperation(
+        writeText(
+          access,
+          MANIFEST,
+          JSON.stringify({
+            format: 'MyDailyVault',
+            version: 1,
+            vault,
+            check: await seal(CHECK, key),
+          }),
+        ),
+        stage,
+      );
+    stage = '保存连接';
     const config = { access, vault };
     await AsyncStorage.setItem(CONFIG, JSON.stringify(config));
     session = { config, key };
@@ -139,8 +181,8 @@ export async function connectCloud(syncKey: string) {
       state: 'error',
       message:
         error instanceof Error
-          ? error.message
-          : '未能连接文件夹，请核对密钥和文件夹授权',
+          ? `${stage}：${error.message}`
+          : `${stage}失败，请核对文件夹授权`,
     });
     throw error;
   } finally {

@@ -1,4 +1,4 @@
-export const APP_VERSION = '1.19.0';
+export const APP_VERSION = '1.19.1';
 
 export interface DevelopmentAttribution {
   platform: string;
@@ -16,6 +16,11 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG_HISTORY: ChangelogEntry[] = [
+  { version: '1.19.1', date: '2026-11-30',
+    development: [{platform:'Codex',model:'GPT-6',reasoning:'未提供',source:'当前会话系统身份；具体型号与推理强度未提供'}],
+    title: '修复自签包 iCloud 文件夹确认与授权',
+    changes: ["修复自签 IPA 的 iCloud 目录选择流程：改用独立原生目录选择器，保留回调代理并显式关闭界面后再生成授权书签。", "授权与云盘文件操作移至独立队列；增加选择、读取、写入阶段提示及超时反馈，避免一直显示连接中。", "新目录先将密钥存入钥匙串再创建同步标识，读写超时后可安全重试；本机数据与原有同步文件保持兼容。", "本次为原生问题修复，版本按补丁递增；为修复已安装 IPA 的选择器，本次手动补打修复包，后续仍沿用功能版自动打包、补丁默认不打包规则。"],
+  },
   {
     version: '1.19.0', date: '2026-11-30',
     development: [{platform: 'Codex', model: 'GPT-6', reasoning: '未提供', source: '当前会话系统身份；具体型号与推理强度未提供'}],

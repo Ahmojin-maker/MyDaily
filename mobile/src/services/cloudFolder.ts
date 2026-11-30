@@ -1,6 +1,7 @@
 import { Directory, File } from 'expo-file-system';
 import { requireOptionalNativeModule } from 'expo-modules-core';
 interface FolderModule {
+  pickAsync?: () => Promise<FolderAccess>;
   bookmarkAsync(uri: string): Promise<string>;
   resolveAsync(bookmark: string): Promise<string>;
   listAsync(bookmark: string): Promise<string[]>;
@@ -11,6 +12,7 @@ const native = requireOptionalNativeModule<FolderModule>('MyDailyFolder');
 export const remembersFolder = Boolean(native);
 export type FolderAccess = { uri: string; bookmark?: string };
 export async function pickFolder(): Promise<FolderAccess> {
+  if (native?.pickAsync) return native.pickAsync();
   const directory = await Directory.pickDirectoryAsync();
   return {
     uri: directory.uri,
