@@ -1,4 +1,4 @@
-export const APP_VERSION = '1.17.7';
+export const APP_VERSION = '1.17.8';
 
 export interface DevelopmentAttribution {
   platform: string;
@@ -16,6 +16,23 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG_HISTORY: ChangelogEntry[] = [
+  {
+    version: '1.17.8',
+    date: '2026-11-30',
+    development: [
+      {
+        platform: 'Codex',
+        model: 'GPT-6.1 Sol',
+        reasoning: '未提供',
+        source: '当前会话模型标识；推理强度未暴露',
+      },
+    ],
+    title: '自定义装备显示与排序',
+    changes: [
+      '装备寿命卡片支持选择显示的装备和上下排序，跑步与骑行各自保存本机设置；移除卡片中多余的裸空格。',
+    ],
+  },
+
   {
     version: '1.17.7',
     date: '2026-11-30',
