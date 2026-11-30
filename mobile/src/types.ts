@@ -348,6 +348,7 @@ export interface RunningMonthSummary {
   active_days: number;
   total_hours: number;
   duration_text: string;
+  avg_speed?: number;
   avg_pace: string;
   total_calories: number;
   longest_km: number;

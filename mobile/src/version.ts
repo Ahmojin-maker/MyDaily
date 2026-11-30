@@ -1,4 +1,4 @@
-export const APP_VERSION = '1.14.3';
+export const APP_VERSION = '1.15.0';
 
 export interface ChangelogEntry {
   version: string;
@@ -8,6 +8,7 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG_HISTORY: ChangelogEntry[] = [
+  { version: '1.15.0', date: '2026-11-30', title: '运动与骑行', changes: ['底栏合并为运动，可选择跑步或骑行；骑行支持生涯里程、时长、城市足迹、周报、月历回顾和最佳成绩。跑步周报更名为本周跑步。'] },
   { version: '1.14.3', date: '2026-11-30', title: '清理跑步页面检查警告', changes: ['修复跑步页面月份数组依赖和日历数组类型写法的两条 lint 警告。'] },
   { version: '1.14.2', date: '2026-11-30', title: '精简跑步首页', changes: ['移除地图日记独立卡片，通过跑过城市进入足迹地图。'] },
   { version: '1.14.1', date: '2026-11-30', title: '首页重点待办筛选', changes: ['首页「今天的重点」可独立筛选待办文件夹，并记住本机选择。'] },

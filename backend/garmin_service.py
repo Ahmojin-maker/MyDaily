@@ -445,13 +445,15 @@ def fetch_run_route(client: Garmin, activity_id: int) -> list[dict[str, float]]:
     return coords
 
 
-def running_records(client: Garmin) -> list[dict[str, str]]:
+def running_records(client: Garmin, sport: str = "running") -> list[dict[str, str]]:
     labels = {1: "1 公里", 2: "1 英里", 3: "5 公里", 4: "10 公里", 5: "半程马拉松", 6: "马拉松", 7: "最长距离"}
+    if sport == "cycling":
+        labels = {8: "最长骑行", 9: "最大累计爬升", 10: "最大平均功率（20分钟）", 11: "最快40公里"}
     rows, _ = _safe_call("personal records", client.get_personal_record)
     records = []
     for row in rows or []:
         key = row.get("typeId")
-        if key not in labels or not row.get("activityId") or "run" not in (row.get("activityType") or ""):
+        if key not in labels or not row.get("activityId") or not _matches_sport(row.get("activityType") or "", sport):
             continue
         value = row.get("value")
         if not value:
@@ -460,8 +462,12 @@ def running_records(client: Garmin) -> list[dict[str, str]]:
         result = f"{seconds // 60}:{seconds % 60:02d}"
         if seconds >= 3600:
             result = f"{seconds // 3600}:{seconds // 60 % 60:02d}:{seconds % 60:02d}"
-        if key == 7:
+        if key in (7, 8):
             result = f"{value / 1000:.2f} km"
+        if key == 9:
+            result = f"{value:.0f} m"
+        if key == 10:
+            result = f"{value:.0f} W"
         records.append({"label": labels[key], "result": result, "activity_id": str(row["activityId"])})
     return records
 
@@ -469,7 +475,7 @@ def running_records(client: Garmin) -> list[dict[str, str]]:
 def fetch_workout_detail(client: Garmin, activity_id: str) -> dict[str, Any]:
     """Fetch full deep-dive workout analytics (GPS route, splits, HR/Pace/Elevation curves, Running Dynamics)."""
     ACT_FULL_CACHE_DIR.mkdir(parents=True, exist_ok=True)
-    cache_file = ACT_FULL_CACHE_DIR / f"v2-{activity_id}.json"
+    cache_file = ACT_FULL_CACHE_DIR / f"v3-{activity_id}.json"
     if cache_file.exists():
         try:
             return json.loads(cache_file.read_text(encoding="utf-8"))
@@ -534,7 +540,7 @@ def fetch_workout_detail(client: Garmin, activity_id: str) -> dict[str, Any]:
             glat, glon = wgs84_to_gcj02(float(pt["lat"]), float(pt["lon"]))
             route_coords.append({"latitude": glat, "longitude": glon})
 
-    if len(route_coords) < 2 and "run" in type_key:
+    if len(route_coords) < 2 and (_matches_sport(type_key, "running") or _matches_sport(type_key, "cycling")):
         fallback, _ = _safe_call("route", fetch_run_route, client, int(activity_id))
         route_coords = fallback or []
 
@@ -1338,7 +1344,13 @@ def _resolve_run_city(act: dict[str, Any]) -> tuple[str | None, str | None, floa
     return "未知城市", country, lat, lon
 
 
-def fetch_running_hub(client: Garmin, force_refresh: bool = False) -> dict[str, Any]:
+def _matches_sport(type_key: str, sport: str) -> bool:
+    if sport == "cycling":
+        return "cycling" in type_key or "biking" in type_key or type_key == "virtual_ride"
+    return "run" in type_key
+
+
+def fetch_running_hub(client: Garmin, force_refresh: bool = False, sport: str = "running") -> dict[str, Any]:
     """Aggregate lifetime, weekly, monthly running stats and unlocked city footprint diary."""
     all_acts = _sync_all_activities_cached(client, force_refresh=force_refresh)
     today = datetime.now(CN_TZ).date()
@@ -1402,7 +1414,7 @@ def fetch_running_hub(client: Garmin, force_refresh: bool = False) -> dict[str, 
 
     for act in all_acts:
         t_key = str((act.get("activityType") or {}).get("typeKey") or "").lower()
-        if "run" not in t_key:
+        if not _matches_sport(t_key, sport):
             continue
 
         start_local = str(act.get("startTimeLocal") or "")
@@ -1501,6 +1513,7 @@ def fetch_running_hub(client: Garmin, force_refresh: bool = False) -> dict[str, 
                 "active_days": len(mb["daily_map"]),
                 "total_hours": round(m_sec / 3600.0, 1),
                 "duration_text": _format_duration_cn(m_sec) or "0分钟",
+                "avg_speed": round(mb["dist_m"] * 3.6 / m_sec, 1) if m_sec else 0,
                 "avg_pace": f"{_pace_sec_to_str(avg_pace_s)}/km" if avg_pace_s else "--",
                 "total_calories": int(round(mb["calories"])),
                 "longest_km": round(mb["longest_km"], 2),
@@ -1572,12 +1585,16 @@ def fetch_running_hub(client: Garmin, force_refresh: bool = False) -> dict[str, 
         story_line_1 = "开启你的第一场户外路跑吧！"
         story_line_2 = "戴上佳明手表户外开跑，自动点亮跑过的每一座城市。"
 
+    if sport == "cycling":
+        story_line_1 = story_line_1.replace("跑过", "骑过").replace("奔跑", "骑行").replace("路跑", "骑行")
+        story_line_2 = story_line_2.replace("开跑", "骑行").replace("跑过", "骑过")
+
     week_days_list = [week_days_map[(week_start + timedelta(days=i)).isoformat()] for i in range(7)]
     week_total_km = round(sum(d["km"] for d in week_days_list), 1)
     week_runs_cnt = sum(d["runs_count"] for d in week_days_list)
 
     return {
-        "records": running_records(client),
+        "records": running_records(client, sport),
         "fetched_at": datetime.now(CN_TZ).strftime("%Y-%m-%d %H:%M:%S"),
         "profile": {
             "runner_name": runner_name,

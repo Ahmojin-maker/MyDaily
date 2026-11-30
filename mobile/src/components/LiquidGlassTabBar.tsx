@@ -132,7 +132,7 @@ export const LiquidGlassTabBar: React.FC<Props> = ({
     },
     {
       key: 'run',
-      label: '跑步',
+      label: '运动',
       activeIcon: 'footsteps',
       inactiveIcon: 'footsteps-outline',
       activeTint: '#059669',

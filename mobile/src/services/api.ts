@@ -347,13 +347,16 @@ export async function fetchWorkoutDetail(activityId: string): Promise<GarminWork
 }
 
 export async function fetchGarminRunningHub(
-  refresh = false
+  refresh = false,
+  sport: 'running' | 'cycling' = 'running'
 ): Promise<{ data: GarminRunningHubData | null; offlineCached: boolean; error?: string }> {
+  const cacheKey = sport === 'running' ? RUNNING_HUB_CACHE_KEY : 'mydaily_cycling_hub_cache_v1';
+  const label = sport === 'running' ? '跑步' : '骑行';
   const baseUrl = await getServerUrl();
   try {
     const headers = await buildAuthHeaders();
     const res = await fetchWithTimeout(
-      `${baseUrl}/api/garmin/running-hub?refresh=${refresh}`,
+      `${baseUrl}/api/garmin/${sport}-hub?refresh=${refresh}`,
       { headers },
       45000
     );
@@ -361,23 +364,23 @@ export async function fetchGarminRunningHub(
       throw new Error(`HTTP ${res.status}`);
     }
     const json: GarminRunningHubData = await res.json();
-    await AsyncStorage.setItem(RUNNING_HUB_CACHE_KEY, JSON.stringify(json));
+    await AsyncStorage.setItem(cacheKey, JSON.stringify(json));
     return { data: json, offlineCached: false };
   } catch (err: any) {
     try {
-      const cached = await AsyncStorage.getItem(RUNNING_HUB_CACHE_KEY);
+      const cached = await AsyncStorage.getItem(cacheKey);
       if (cached) {
         return {
           data: JSON.parse(cached) as GarminRunningHubData,
           offlineCached: true,
-          error: '离线模式：展示上次同步的跑步足迹缓存',
+          error: `离线模式：展示上次同步的${label}足迹缓存`,
         };
       }
     } catch {}
     return {
       data: null,
       offlineCached: false,
-      error: err?.message || '无法拉取跑步汇总数据',
+      error: err?.message || `无法拉取${label}汇总数据`,
     };
   }
 }

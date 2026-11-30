@@ -119,6 +119,10 @@ function reminderListId(r: AppleReminderItem) {
 function DashboardScreen() {
   useEffect(startMealSync, []);
   const [dayOffset, setDayOffset] = useState<0 | -1>(0);
+  const [sport, setSport] = useState<'running' | 'cycling'>('running');
+  const [sportPicker, setSportPicker] = useState(false);
+  const [cyclingHub, setCyclingHub] = useState<GarminRunningHubData | null>(null);
+  const [cyclingLoading, setCyclingLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<NavTabKey>('today');
   const [systemLists, setSystemLists] = useState<{ id: string; title: string }[]>([]);
   const [manageLists, setManageLists] = useState(false);
@@ -174,6 +178,10 @@ function DashboardScreen() {
     async (forceRefresh = false) => {
       try {
         if (!forceRefresh) setLoading(true);
+        setCyclingLoading(true);
+        fetchGarminRunningHub(forceRefresh, 'cycling')
+          .then(r => { if (r.data) setCyclingHub(r.data); })
+          .finally(() => setCyclingLoading(false));
         setRunningHubLoading(true);
         fetchGarminRunningHub(forceRefresh)
           .then((r) => {
@@ -908,10 +916,11 @@ function DashboardScreen() {
         )}
 
         {activeTab === 'run' && (
-          <Animated.View key="run-hub" entering={ENTER_SPRING(0)} layout={LAYOUT_SPRING}>
+          <Animated.View key={sport} entering={ENTER_SPRING(0)} layout={LAYOUT_SPRING}>
             <RunningHubView
-              hub={runningHub}
-              loading={runningHubLoading}
+              sport={sport}
+              hub={sport === 'running' ? runningHub : cyclingHub}
+              loading={sport === 'running' ? runningHubLoading : cyclingLoading}
               onOpenWorkoutDetail={(id) => setSelectedWorkoutId(id)}
               onRefresh={handlePullRefresh}
             />
@@ -944,9 +953,22 @@ function DashboardScreen() {
       </ScrollView>
 
       {/* Bottom Floating Apple Liquid Glass Tab Bar */}
+      <KeyboardAwareSheet visible={sportPicker} onClose={() => setSportPicker(false)}
+        header={<Text style={styles.sectionTitle}>选择运动</Text>}>
+        <View style={{padding:20,gap:12}}>
+          {(['running','cycling'] as const).map(value => (
+            <SpringPressable key={value} style={styles.todoCard} onPress={() => {
+              setSport(value); setActiveTab('run'); setSportPicker(false);
+            }}>
+              <Ionicons name={value === 'running' ? 'footsteps' : 'bicycle'} size={24} color="#059669"/>
+              <Text style={styles.sectionTitle}>{value === 'running' ? '跑步' : '骑行'}</Text>
+            </SpringPressable>
+          ))}
+        </View>
+      </KeyboardAwareSheet>
       <LiquidGlassTabBar
         activeTab={activeTab}
-        onSelectTab={setActiveTab}
+        onSelectTab={tab => { if (tab === 'run') setSportPicker(true); else setActiveTab(tab); }}
         eventsCount={events.length}
         incompleteCount={incompleteCount}
         dueSubsCount={upcomingAlertSubs.length}

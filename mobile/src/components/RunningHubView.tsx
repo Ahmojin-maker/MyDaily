@@ -16,6 +16,7 @@ import { RunningFootprintModal } from './RunningFootprintModal';
 import { SpringPressable } from './SpringPressable';
 
 interface Props {
+  sport?: 'running' | 'cycling';
   hub: GarminRunningHubData | null;
   loading: boolean;
   onOpenWorkoutDetail: (activityId: string) => void;
@@ -30,9 +31,12 @@ function heatCellColor(km: number, peak: number): string {
 
 export const RunningHubView: React.FC<Props> = ({
   hub,
+  sport = 'running',
   loading,
   onOpenWorkoutDetail,
 }) => {
+  const cycling = sport === 'cycling';
+  const label = cycling ? '骑行' : '跑步';
   const [gridWidth, setGridWidth] = useState(0);
   const cellSize = Math.max(0, Math.floor((gridWidth - 6 * 3) / 7));
   const [selectedMonthIdx, setSelectedMonthIdx] = useState<number>(0);
@@ -94,7 +98,7 @@ export const RunningHubView: React.FC<Props> = ({
     return (
       <View style={styles.loadingCard}>
         <ActivityIndicator size="large" color="#10B981" />
-        <Text style={styles.loadingTitle}>正在汇总佳明生涯跑步与点亮城市...</Text>
+        <Text style={styles.loadingTitle}>正在汇总佳明生涯{label}与点亮城市…</Text>
         <Text style={styles.loadingSub}>首次同步全量历史记录约需数秒，完成后将永久秒开</Text>
       </View>
     );
@@ -104,7 +108,7 @@ export const RunningHubView: React.FC<Props> = ({
     return (
       <View style={styles.loadingCard}>
         <Ionicons name="footsteps-outline" size={36} color="#A1A1AA" />
-        <Text style={styles.loadingTitle}>暂未获取到佳明跑步汇总</Text>
+        <Text style={styles.loadingTitle}>暂未获取到佳明{label}汇总</Text>
         <Text style={styles.loadingSub}>请下拉刷新或检查右上角云端服务连接</Text>
       </View>
     );
@@ -116,7 +120,7 @@ export const RunningHubView: React.FC<Props> = ({
   if (reviewOpen) return (
 <View style={styles.monthSectionCard}>
         <View style={styles.monthHeaderRow}>
-          <Pressable onPress={() => setReviewOpen(false)}><Text style={styles.sectionTitle}>‹ 返回跑步</Text></Pressable>
+          <Pressable onPress={() => setReviewOpen(false)}><Text style={styles.sectionTitle}>‹ 返回{label}</Text></Pressable>
           <Text style={styles.sectionHint}>{activeMonth?.year} 年 {activeMonth?.month_num} 月回顾</Text>
         </View>
 
@@ -208,11 +212,11 @@ export const RunningHubView: React.FC<Props> = ({
               <Text style={[styles.mStatVal, { color: '#059669' }]}>
                 {activeMonth.total_km.toFixed(1)}
               </Text>
-              <Text style={styles.mStatLbl}>月跑量 (km)</Text>
+              <Text style={styles.mStatLbl}>月{cycling ? '骑行里程' : '跑量'} (km)</Text>
             </View>
             <View style={styles.mStatBox}>
-              <Text style={styles.mStatVal}>{activeMonth.avg_pace}</Text>
-              <Text style={styles.mStatLbl}>月均配速</Text>
+              <Text style={styles.mStatVal}>{cycling ? `${activeMonth.avg_speed ?? '--'} km/h` : activeMonth.avg_pace}</Text>
+              <Text style={styles.mStatLbl}>{cycling ? '月均速度' : '月均配速'}</Text>
             </View>
             <View style={styles.mStatBox}>
               <Text style={styles.mStatVal}>{activeMonth.duration_text}</Text>
@@ -228,7 +232,7 @@ export const RunningHubView: React.FC<Props> = ({
         {/* Active Month Detailed Runs List */}
         {activeMonth && activeMonth.runs.length === 0 ? (
           <View style={styles.emptyMonthBox}>
-            <Text style={styles.emptyMonthTxt}>该月暂无跑步记录</Text>
+            <Text style={styles.emptyMonthTxt}>该月暂无{label}记录</Text>
           </View>
         ) : (
           <View style={styles.runListWrap}>
@@ -245,7 +249,7 @@ export const RunningHubView: React.FC<Props> = ({
                 }}
               >
                 <View style={styles.runIconBadge}>
-                  <Ionicons name="walk" size={18} color="#059669" />
+                  <Ionicons name={cycling ? "bicycle" : "walk"} size={18} color="#059669" />
                 </View>
 
                 <View style={{ flex: 1, gap: 2 }}>
@@ -260,7 +264,7 @@ export const RunningHubView: React.FC<Props> = ({
                     )}
                   </View>
                   <Text style={styles.runMetaTxt}>
-                    {r.date.slice(5)} {r.start_time} · {r.pace_text || r.duration_text}
+                    {r.date.slice(5)} {r.start_time} · {cycling ? r.duration_text : r.pace_text || r.duration_text}
                     {r.avg_hr ? ` · 均心 ${r.avg_hr}` : ''}
                     {r.calories ? ` · ${r.calories}千卡` : ''}
                   </Text>
@@ -283,14 +287,14 @@ export const RunningHubView: React.FC<Props> = ({
       {/* 1. Sigma-Style Dark Athlete Lifetime Profile Hero Card */}
       <View style={styles.heroCard}>
         <View style={styles.heroProfileRow}>
-          <Pressable accessibilityLabel="更换跑步头像" onPress={pickAvatar} style={styles.runnerAvatar}>
-            {avatar ? <Image source={{uri: avatar}} style={{width:44,height:44,borderRadius:22}} /> : <Ionicons name="camera-outline" size={20} color="#34D399" />}
+          <Pressable accessibilityLabel={`更换${label}头像`} onPress={pickAvatar} style={styles.runnerAvatar}>
+            {avatar ? <Image source={{uri: avatar}} style={{width:44,height:44,borderRadius:22}} /> : <Ionicons name={cycling ? "bicycle" : "camera-outline"} size={20} color="#34D399" />}
           </Pressable>
           <View style={{ flex: 1 }}>
             <Text style={styles.runnerName}>{profile.runner_name}</Text>
             <View style={styles.tagRow}>
               <View style={styles.runnerTag}>
-                <Text style={styles.runnerTagTxt}>🏃 累计 {profile.total_runs} 次开跑</Text>
+                <Text style={styles.runnerTagTxt}>{cycling ? '🚴' : '🏃'} 累计 {profile.total_runs} 次{cycling ? '骑行' : '开跑'}</Text>
               </View>
               <View style={styles.runnerTag}>
                 <Text style={styles.runnerTagTxt}>🌏 跨越 {profile.years_span} 年</Text>
@@ -320,7 +324,7 @@ export const RunningHubView: React.FC<Props> = ({
             <Text style={[styles.lifetimeVal, { color: '#34D399' }]}>
               {profile.cities_count}
             </Text>
-            <Text style={styles.lifetimeLbl}>跑过城市 (个) ›</Text>
+            <Text style={styles.lifetimeLbl}>{cycling ? '骑过' : '跑过'}城市 (个) ›</Text>
           </SpringPressable>
         </View>
       </View>
@@ -330,7 +334,7 @@ export const RunningHubView: React.FC<Props> = ({
         {/* Left: 本周运动 Bar Chart */}
         <View style={styles.darkBentoCard}>
           <View style={styles.bentoHeader}>
-            <Text style={styles.bentoTitle}>本周运动</Text>
+            <Text style={styles.bentoTitle}>本周{label}</Text>
             <Text style={styles.bentoCyanVal}>
               {this_week.total_km.toFixed(1)}
               <Text style={styles.bentoUnitCyan}> 公里</Text>
@@ -371,7 +375,7 @@ export const RunningHubView: React.FC<Props> = ({
         </View>
 
         {/* Right: X月回顾 Calendar Heatmap */}
-        <Pressable accessibilityLabel="打开月度跑步回顾" onPress={() => setReviewOpen(true)} style={styles.darkBentoCard}>
+        <Pressable accessibilityLabel={`打开月度${label}回顾`} onPress={() => setReviewOpen(true)} style={styles.darkBentoCard}>
           <View style={styles.bentoHeader}>
             <Text style={styles.bentoTitle}>
               {activeMonth ? `${activeMonth.month_num}月回顾` : '本月回顾'}
@@ -412,6 +416,7 @@ export const RunningHubView: React.FC<Props> = ({
 
       {/* Full-Screen Unlocked Cities Map Diary Modal */}
       <RunningFootprintModal
+        sportLabel={label}
         visible={footprintOpen}
         onClose={() => setFootprintOpen(false)}
         hub={hub}

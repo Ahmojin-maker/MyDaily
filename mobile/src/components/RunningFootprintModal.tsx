@@ -21,6 +21,7 @@ import { FootprintMapCanvas } from './FootprintMapCanvas';
 import { SpringPressable } from './SpringPressable';
 
 interface Props {
+  sportLabel?: string;
   visible: boolean;
   onClose: () => void;
   hub: GarminRunningHubData | null;
@@ -62,6 +63,7 @@ const PostmarkWatermark: React.FC<{ stampMonth: string }> = ({ stampMonth }) => 
 
 export const RunningFootprintModal: React.FC<Props> = ({
   visible,
+  sportLabel = '跑步',
   onClose,
   hub,
   onOpenWorkoutDetail,
@@ -240,7 +242,7 @@ export const RunningFootprintModal: React.FC<Props> = ({
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                     <Ionicons name="location" size={16} color="#34D399" />
                     <Text style={styles.drawerTitle}>
-                      {activeCityObj.city} · 代表跑步记录（点此看轨迹）
+                      {activeCityObj.city} · 代表{sportLabel}记录（点此看轨迹）
                     </Text>
                   </View>
                   <SpringPressable onPress={() => setSelectedCityName(null)}>
@@ -265,7 +267,7 @@ export const RunningFootprintModal: React.FC<Props> = ({
                         {r.name}
                       </Text>
                       <Text style={styles.drawerRunMeta}>
-                        {r.date} · {r.pace_text || r.duration_text}
+                        {r.date} · {sportLabel === '骑行' ? r.duration_text : r.pace_text || r.duration_text}
                       </Text>
                     </View>
                     <Text style={styles.drawerRunKm}>{r.distance_km} km</Text>
