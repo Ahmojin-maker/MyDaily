@@ -22,6 +22,60 @@ def muscle(category, name):
     return next((group for group, words in GROUPS if any(word in text.upper() for word in words)), "未分类")
 
 
+# Canonical labels are used only to group personal records. Preserve equipment and angle variants.
+RECORD_NAMES = {
+    "BENCH_PRESS": "平板杠铃卧推",
+    "BARBELL_BENCH_PRESS": "平板杠铃卧推",
+    "FLAT_BARBELL_BENCH_PRESS": "平板杠铃卧推",
+    "DUMBBELL_BENCH_PRESS": "平板哑铃卧推",
+    "INCLINE_BENCH_PRESS": "上斜杠铃卧推",
+    "INCLINE_BARBELL_BENCH_PRESS": "上斜杠铃卧推",
+    "INCLINE_DUMBBELL_BENCH_PRESS": "上斜哑铃卧推",
+    "DECLINE_BARBELL_BENCH_PRESS": "下斜杠铃卧推",
+    "DECLINE_DUMBBELL_BENCH_PRESS": "下斜哑铃卧推",
+    "SQUAT": "杠铃深蹲",
+    "WEIGHTED_SQUAT": "杠铃深蹲",
+    "BARBELL_SQUAT": "杠铃深蹲",
+    "BACK_SQUAT": "杠铃深蹲",
+    "FRONT_SQUAT": "杠铃前蹲",
+    "GOBLET_SQUAT": "高脚杯深蹲",
+    "LAT_PULLDOWN": "高位下拉",
+    "WIDE_GRIP_LAT_PULLDOWN": "高位下拉",
+    "LAT_PULL_DOWN": "高位下拉",
+    "SEATED_DUMBBELL_SHOULDER_PRESS": "哑铃肩推",
+    "DUMBBELL_SHOULDER_PRESS": "哑铃肩推",
+    "BARBELL_BICEPS_CURL": "杠铃弯举",
+    "CURL": "杠铃弯举",
+    "BICEPS_CURL": "杠铃弯举",
+    "CABLE_BICEPS_CURL": "绳索弯举",
+    "REVERSE_GRIP_WRIST_CURL": "反握腕弯举",
+    "DUMBBELL_FLYE": "哑铃飞鸟",
+    "DECLINE_DUMBBELL_FLYE": "下斜哑铃飞鸟",
+    "CABLE_CROSSOVER": "绳索夹胸",
+    "BENCH_DIP": "凳上臂屈伸",
+    "BARBELL_DEADLIFT": "传统杠铃硬拉",
+    "CONVENTIONAL_DEADLIFT": "传统杠铃硬拉",
+    "DEADLIFT": "传统杠铃硬拉",
+    "STRAIGHT_LEG_DEADLIFT": "直腿硬拉",
+    "ONE_ARM_ONE_LEG_DEADLIFT": "单臂单腿硬拉",
+    "ONE_ARM_ONE_LEG_ROW": "单臂单腿划船",
+    "UPRIGHT_ROW": "直立划船",
+    "BARBELL_BULGARIAN_SPLIT_SQUAT": "杠铃保加利亚分腿蹲",
+    "DUMBBELL_BULGARIAN_SPLIT_SQUAT": "哑铃保加利亚分腿蹲",
+    "BENT_OVER_LATERAL_RAISE": "俯身侧平举",
+    "WALL_SLIDE": "墙滑",
+    "KNEELING_PUSH_UP": "跪姿俯卧撑",
+    "CHEST_PRESS_WITH_BAND": "弹力带推胸",
+}
+RECORD_ALIASES = {"卧推":"平板杠铃卧推", "杠铃卧推":"平板杠铃卧推", "深蹲":"杠铃深蹲"}
+
+
+def record_name(category, name, translate):
+    key = str(name or category or "").upper()
+    label = RECORD_NAMES.get(key) or translate(name, category)
+    return RECORD_ALIASES.get(label, label)
+
+
 def enrich_strength(client, workouts, translate):
     folder = Path(__file__).parent / "data" / "strength_analytics"
     folder.mkdir(parents=True, exist_ok=True)
@@ -51,7 +105,7 @@ def enrich_strength(client, workouts, translate):
                     continue
                 ex = (row.get("exercises") or [{}])[0]
                 category, name = ex.get("category"), ex.get("name")
-                identity = str(category or "") + ":" + str(name or "UNKNOWN")
+                identity = record_name(category, name, translate)
                 group = muscle(category, name)
                 counts[group] = counts.get(group, 0) + 1
                 weight = float(row.get("weight") or 0) / 1000
@@ -63,7 +117,7 @@ def enrich_strength(client, workouts, translate):
                         continue
                     old = exercises.get(identity)
                     if not old or weight > old["weight_kg"]:
-                        exercises[identity] = {"id":identity, "name":translate(name, category),
+                        exercises[identity] = {"id":identity, "name":identity,
                             "weight_kg":round(weight,2), "reps":reps, "activity_id":item["id"], "date":item["date"]}
             item.update(volume_kg=round(volume,1), muscle_sets=counts, unweighted_sets=unweighted, sets_available=True)
             return list(exercises.values())

@@ -398,7 +398,7 @@ export async function scanFoodLabel(image: string): Promise<{name:string; kcal:s
 }
 
 export async function fetchGarminStrengthHub(refresh = false): Promise<{data: GarminStrengthHubData; offline: boolean}> {
-  const key = 'mydaily_strength_hub_v2';
+  const key = 'mydaily_strength_hub_v3';
   try {
     const res = await fetchWithTimeout((await getServerUrl()) + '/api/garmin/strength-hub?refresh=' + refresh,
       {headers: await buildAuthHeaders()},45000);
