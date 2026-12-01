@@ -167,16 +167,7 @@ export async function syncAppleCalendarAndReminders(dateStr: string): Promise<Ap
           }
 
           if (rem.completed) {
-            // Only display completed reminders that were completed (or due) on the selected day
-            const refRaw = rem.completionDate || rem.dueDate;
-            if (!refRaw) {
-              include = false;
-            } else {
-              const refTime = new Date(refRaw).getTime();
-              if (Number.isNaN(refTime) || refTime < start.getTime() || refTime > end.getTime()) {
-                include = false;
-              }
-            }
+            // Keep completed items available for the Todos completed view and undo.
           } else if (rem.dueDate) {
             // Incomplete reminder scheduled specifically for a future date beyond selected day -> hide today
             const dueTime = new Date(rem.dueDate).getTime();

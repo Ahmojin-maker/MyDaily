@@ -2,32 +2,35 @@ import type {
   BillingCycle,
   SubscriptionCurrency,
   SubscriptionItem,
-} from '../types';
+} from "../types";
 export const CYCLE_META: Record<
   BillingCycle,
   { label: string; monthlyFactor: number }
 > = {
-  weekly: { label: '每周', monthlyFactor: 52 / 12 },
-  monthly: { label: '每月', monthlyFactor: 1 },
-  quarterly: { label: '每季度', monthlyFactor: 1 / 3 },
-  semiannual: { label: '每半年', monthlyFactor: 1 / 6 },
-  yearly: { label: '每年', monthlyFactor: 1 / 12 },
-  custom: { label: '自定义月／年', monthlyFactor: 0 },
-  lifetime: { label: '买断', monthlyFactor: 0 },
+  weekly: { label: "每周", monthlyFactor: 52 / 12 },
+  monthly: { label: "每月", monthlyFactor: 1 },
+  quarterly: { label: "每季度", monthlyFactor: 1 / 3 },
+  semiannual: { label: "每半年", monthlyFactor: 1 / 6 },
+  yearly: { label: "每年", monthlyFactor: 1 / 12 },
+  custom: { label: "自定义月／年", monthlyFactor: 0 },
+  lifetime: { label: "买断", monthlyFactor: 0 },
 };
 export const CURRENCY_META: Record<
   SubscriptionCurrency,
   { symbol: string; toCny: number }
 > = {
-  CNY: { symbol: '¥', toCny: 1 },
-  USD: { symbol: '$', toCny: 7.25 },
-  HKD: { symbol: 'HK$', toCny: 0.93 },
-  JPY: { symbol: 'JP¥', toCny: 0.048 },
+  CNY: { symbol: "¥", toCny: 1 },
+  USD: { symbol: "$", toCny: 7.25 },
+  HKD: { symbol: "HK$", toCny: 0.93 },
+  JPY: { symbol: "JP¥", toCny: 0.048 },
 };
-type Options = Pick<SubscriptionItem, 'cycleCount' | 'cycleUnit'>;
+type Options = Pick<
+  SubscriptionItem,
+  "cycleCount" | "cycleUnit" | "endDate" | "renewals"
+>;
 export function validStartDate(value: string) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  const [y, m, d] = value.split('-').map(Number);
+  const [y, m, d] = value.split("-").map(Number);
   const date = new Date(y, m - 1, d);
   return (
     y >= 1900 &&
@@ -42,26 +45,26 @@ export function validCustomCycle(options: Options) {
     Number.isInteger(options.cycleCount) &&
     options.cycleCount! >= 1 &&
     options.cycleCount! <= 999 &&
-    (options.cycleUnit === 'month' || options.cycleUnit === 'year')
+    (options.cycleUnit === "month" || options.cycleUnit === "year")
   );
 }
 export function cycleMonths(cycle: BillingCycle, options: Options = {}) {
-  if (cycle === 'custom')
+  if (cycle === "custom")
     return validCustomCycle(options)
-      ? options.cycleCount! * (options.cycleUnit === 'year' ? 12 : 1)
+      ? options.cycleCount! * (options.cycleUnit === "year" ? 12 : 1)
       : 1;
-  return cycle === 'monthly'
+  return cycle === "monthly"
     ? 1
-    : cycle === 'quarterly'
+    : cycle === "quarterly"
       ? 3
-      : cycle === 'semiannual'
+      : cycle === "semiannual"
         ? 6
         : 12;
 }
-export function cycleLabel(item: Pick<SubscriptionItem, 'cycle'> & Options) {
-  return item.cycle === 'custom'
-    ? `每 ${item.cycleCount ?? 1} ${item.cycleUnit === 'year' ? '年' : '月'}`
-    : (CYCLE_META[item.cycle]?.label ?? '每月');
+export function cycleLabel(item: Pick<SubscriptionItem, "cycle"> & Options) {
+  return item.cycle === "custom"
+    ? `每 ${item.cycleCount ?? 1} ${item.cycleUnit === "year" ? "年" : "月"}`
+    : (CYCLE_META[item.cycle]?.label ?? "每月");
 }
 function clamped(year: number, month: number, day: number, extra: number) {
   const first = new Date(year, month + extra, 1, 9, 30);
@@ -84,22 +87,35 @@ export function computeNextBilling(
   options: Options = {},
   now = new Date(),
 ): { nextDate: Date | null; nextDateStr: string; daysRemaining: number } {
-  if (cycle === 'lifetime')
-    return { nextDate: null, nextDateStr: '', daysRemaining: Infinity };
+  if (cycle === "lifetime")
+    return { nextDate: null, nextDateStr: "", daysRemaining: Infinity };
+  const lastPayment = options.renewals
+    ?.slice()
+    .sort((a, b) => b.date.localeCompare(a.date))[0];
+  if (lastPayment) start = lastPayment.date;
   if (!validStartDate(start))
-    return { nextDate: null, nextDateStr: '日期无效', daysRemaining: Infinity };
-  const [y, m, d] = start.split('-').map(Number);
+    return {
+      nextDate: null,
+      nextDateStr: "起始日期未知",
+      daysRemaining: Infinity,
+    };
+  const [y, m, d] = start.split("-").map(Number);
   const today = civil(now);
   let candidate = new Date(y, m - 1, d, 9, 30);
-  if (civil(candidate) < today) {
-    if (cycle === 'weekly')
+  if (civil(candidate) < today || lastPayment) {
+    if (cycle === "weekly")
       candidate.setDate(
-        d + Math.ceil((today - civil(candidate)) / 86400000 / 7) * 7,
+        d +
+          Math.max(
+            lastPayment ? 1 : 0,
+            Math.ceil((today - civil(candidate)) / 86400000 / 7),
+          ) *
+            7,
       );
     else {
       const step = cycleMonths(cycle, options);
       let count = Math.max(
-        0,
+        lastPayment ? 1 : 0,
         Math.floor(
           ((now.getFullYear() - y) * 12 + now.getMonth() - (m - 1)) / step,
         ),
@@ -109,13 +125,23 @@ export function computeNextBilling(
         candidate = clamped(y, m - 1, d, ++count * step);
     }
   }
+  if (
+    options.endDate &&
+    validStartDate(options.endDate) &&
+    civil(candidate) >= civil(new Date(options.endDate + "T12:00:00"))
+  )
+    return {
+      nextDate: null,
+      nextDateStr: "无后续续费",
+      daysRemaining: Infinity,
+    };
   return {
     nextDate: candidate,
-    nextDateStr: `${candidate.getFullYear()}-${String(candidate.getMonth() + 1).padStart(2, '0')}-${String(candidate.getDate()).padStart(2, '0')}`,
+    nextDateStr: `${candidate.getFullYear()}-${String(candidate.getMonth() + 1).padStart(2, "0")}-${String(candidate.getDate()).padStart(2, "0")}`,
     daysRemaining: Math.round((civil(candidate) - today) / 86400000),
   };
 }
-type SharingOptions = Pick<SubscriptionItem, 'shareCount'>;
+type SharingOptions = Pick<SubscriptionItem, "shareCount">;
 export function validShareCount(item: SharingOptions) {
   return (
     item.shareCount === undefined ||
@@ -128,25 +154,85 @@ export function participantCount(item: SharingOptions) {
   return validShareCount(item) ? (item.shareCount ?? 1) : 1;
 }
 export function personalPrice(
-  item: Pick<SubscriptionItem, 'price' | 'shareCount'>,
+  item: Pick<SubscriptionItem, "price" | "shareCount">,
 ) {
   return item.price / participantCount(item);
 }
 export function toMonthlyCny(item: SubscriptionItem) {
-  if (item.cycle === 'lifetime') return 0;
+  if (
+    item.cycle === "lifetime" ||
+    item.priceUnknown ||
+    (item.endDate && item.endDate <= localDate(new Date()))
+  )
+    return 0;
   const price =
     personalPrice(item) * (CURRENCY_META[item.currency]?.toCny ?? 1);
-  return item.cycle === 'weekly'
+  return item.cycle === "weekly"
     ? (price * 52) / 12
     : price / cycleMonths(item.cycle, item);
 }
 export function lifetimeAverage(
-  item: Pick<SubscriptionItem, 'price' | 'startDate' | 'shareCount'>,
+  item: Pick<
+    SubscriptionItem,
+    "price" | "startDate" | "shareCount" | "priceUnknown" | "endDate"
+  >,
   now = new Date(),
 ) {
-  if (!validStartDate(item.startDate)) return null;
-  const [y, m, d] = item.startDate.split('-').map(Number);
+  if (item.priceUnknown || !validStartDate(item.startDate)) return null;
+  if (
+    item.endDate &&
+    validStartDate(item.endDate) &&
+    item.endDate < localDate(now)
+  )
+    now = new Date(item.endDate + "T12:00:00");
+  const [y, m, d] = item.startDate.split("-").map(Number);
   const days = (civil(now) - Date.UTC(y, m - 1, d)) / 86400000;
   if (days < 0) return null;
   return personalPrice(item) / Math.max(1, days / (365.25 / 12));
+}
+
+function localDate(d: Date) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+export function subscriptionDays(start: string, end?: string): number | null {
+  if (!validStartDate(start) || !end || !validStartDate(end) || end < start)
+    return null;
+  return (
+    Math.round(
+      (civil(new Date(end + "T12:00:00")) -
+        civil(new Date(start + "T12:00:00"))) /
+        86400000,
+    ) + 1
+  );
+}
+export function validSubscriptionDetails(item: SubscriptionItem) {
+  return (
+    (!item.startDate || validStartDate(item.startDate)) &&
+    (!item.endDate ||
+      (validStartDate(item.endDate) &&
+        (!item.startDate || item.endDate >= item.startDate))) &&
+    Number.isFinite(item.price) &&
+    item.price >= 0 &&
+    (item.priceUnknown === undefined ||
+      typeof item.priceUnknown === "boolean") &&
+    (!item.initialPrice ||
+      (Number.isFinite(item.initialPrice.price) &&
+        item.initialPrice.price >= 0 &&
+        CURRENCY_META[item.initialPrice.currency] &&
+        validShareCount(item.initialPrice))) &&
+    (!item.renewals ||
+      (Array.isArray(item.renewals) &&
+        item.renewals.every(
+          (r) =>
+            r &&
+            typeof r.id === "string" &&
+            validStartDate(r.date) &&
+            (!item.startDate || r.date >= item.startDate) &&
+            (!item.endDate || r.date < item.endDate) &&
+            Number.isFinite(r.price) &&
+            r.price >= 0 &&
+            CURRENCY_META[r.currency] &&
+            validShareCount(r),
+        )))
+  );
 }

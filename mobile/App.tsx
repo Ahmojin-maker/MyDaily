@@ -146,6 +146,7 @@ function DashboardScreen() {
   const [cyclingLoading, setCyclingLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<NavTabKey>('today');
   const [systemLists, setSystemLists] = useState<{ id: string; title: string }[]>([]);
+  const [showCompleted, setShowCompleted] = useState(false);
   const [manageLists, setManageLists] = useState(false);
   const [manageFocus, setManageFocus] = useState(false);
   const {hiddenLists, savingLists, toggleList} = useHiddenLists(HIDDEN_LISTS_KEY, systemLists);
@@ -178,10 +179,10 @@ function DashboardScreen() {
 
   const bannerChevron = useSharedValue(180);
   useEffect(() => {
-    bannerChevron.value = withSpring(bannerExpanded ? 180 : 0, {
+    bannerChevron.set(withSpring(bannerExpanded ? 180 : 0, {
       damping: 20,
       stiffness: 280,
-    });
+    }));
   }, [bannerExpanded, bannerChevron]);
 
   const bannerChevronStyle = useAnimatedStyle(() => ({
@@ -290,7 +291,7 @@ function DashboardScreen() {
     if (loadGeneration.isCurrent(generation)) { if (updated) setBrief(updated); setBriefRefreshing(false); }
   };
 
-  const handleToggleReminder = async (item: AppleReminderItem) => {
+  const handleToggleReminder = useCallback(async (item: AppleReminderItem) => {
     const next = !item.completed;
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     setReminders((prev) =>
@@ -302,7 +303,7 @@ function DashboardScreen() {
       Alert.alert('更新提醒事项失败', err?.message || '请检查权限');
       loadAll(false);
     }
-  };
+  }, [loadAll]);
 
   const handleCreateReminder = async () => {
     if (!newTodoTitle.trim()) return;
@@ -361,18 +362,16 @@ function DashboardScreen() {
 
   const priorityItems = useMemo(() => {
     const incompleteRems = reminders.filter((r) => !r.completed && focusLists.hiddenLists !== null && !focusLists.hiddenLists.includes(reminderListId(r)));
-    const list: Array<
-      | { kind: 'event'; time: string; title: string; sub: string; raw: AppleEventItem }
+    const list: (| { kind: 'event'; time: string; title: string; sub: string; raw: AppleEventItem }
       | { kind: 'reminder'; time: string; title: string; sub: string; raw: AppleReminderItem }
-      | { kind: 'sub'; time: string; title: string; sub: string }
-    > = [];
+      | { kind: 'sub'; time: string; title: string; sub: string })[] = [];
 
     for (const sub of upcomingAlertSubs.slice(0, 2)) {
       const sym = CURRENCY_META[sub.currency]?.symbol || '¥';
       list.push({
         kind: 'sub',
         time: sub.daysRemaining === 0 ? '今天' : `${sub.daysRemaining}天后`,
-        title: `💳 ${sub.name} 即将续费 (${sym}${personalPrice(sub).toFixed(2)})`,
+        title: `💳 ${sub.name} 即将续费 (${sym}${sub.priceUnknown ? '金额未知' : personalPrice(sub).toFixed(2)})`,
         sub: `续费日 ${sub.nextDateStr} · 如不再使用请及时取消自动扣费`,
       });
     }
@@ -399,7 +398,7 @@ function DashboardScreen() {
   }, [events, reminders, upcomingAlertSubs, focusLists.hiddenLists]);
 
   const timelineBlocks = useMemo(() => {
-    const blocks: Array<{
+    const blocks: {
       id: string;
       sortKey: string;
       badgeText: string;
@@ -409,7 +408,7 @@ function DashboardScreen() {
       kind: 'event' | 'voice' | 'reminder' | 'workout';
       workoutId?: string;
       reminderRef?: AppleReminderItem;
-    }> = [];
+    }[] = [];
 
     for (const w of health?.today_workouts || []) {
       blocks.push({
@@ -453,7 +452,7 @@ function DashboardScreen() {
     }
 
     for (const rem of reminders) {
-      if (rem.due_date) {
+      if (rem.due_date && !rem.completed) {
         blocks.push({
           id: `rem-${rem.id}`,
           sortKey: rem.due_date,
@@ -480,6 +479,8 @@ function DashboardScreen() {
   const folderNames = new Map(systemLists.map(list => [list.id, list.title]));
   for (const [key, items] of reminderLists) folderNames.set(key, items[0].list_title || '提醒事项');
   const visibleLists = Array.from(reminderLists).filter(([key]) => !hiddenLists?.includes(key));
+  const todoLists = visibleLists.map(([key, list]): [string, typeof reminders] => [key, list.filter(r => showCompleted ? r.completed : !r.completed)]).filter(([,list])=>list.length > 0);
+  const completedCount = visibleLists.reduce((n,[,list])=>n+list.filter(r=>r.completed).length,0);
   const incompleteCount = visibleLists.reduce((count, [, items]) => count + items.filter(r => !r.completed).length, 0);
 
   const renderTopRightIcon = (
@@ -867,6 +868,9 @@ function DashboardScreen() {
             {/* Reminders Section */}
             {(todoSubMode === 'reminders') && (
               <View style={{ gap: 10 }}>
+                <View style={{flexDirection:'row',justifyContent:'flex-end'}}>
+                  <Pressable accessibilityRole="button" accessibilityState={{selected:showCompleted}} onPress={()=>setShowCompleted(v=>!v)} style={{padding:12}}><Text style={{color:'#0284C7',fontWeight:'600'}}>{showCompleted ? '返回未完成' : `查看已完成 (${completedCount})`}</Text></Pressable>
+                </View>
                 <Pressable accessibilityRole="button" accessibilityState={{expanded: manageLists}} onPress={() => setManageLists(!manageLists)} style={styles.todoCard}>
                   <Ionicons name="options-outline" size={20} color="#0284C7" />
                   <Text style={styles.todoCardTitle}>{manageLists ? '完成' : '管理文件夹'}</Text>
@@ -878,14 +882,14 @@ function DashboardScreen() {
                     <Text style={styles.todoCardTitle}>{title}</Text>
                   </Pressable>
                 ))}
-                {visibleLists.length === 0 ? (
+                {todoLists.length === 0 ? (
                   <View style={styles.emptyTimelineCard}>
                     <Text style={styles.emptyTimelineTxt}>
-                      {reminders.length ? '当前待办均已隐藏，可在「管理文件夹」中重新显示。' : '当前没有待办事项。'}
+                      {showCompleted ? '暂无已完成事项。' : '暂无未完成事项；已完成可在右上角查看，隐藏文件夹可在管理中调整。'}
                     </Text>
                   </View>
                 ) : (
-                  visibleLists.map(([key, items]) => (
+                  todoLists.map(([key, items]) => (
                     <View key={key} style={{ gap: 8 }}>
                       <SpringPressable accessibilityRole="button" accessibilityState={{expanded: !collapsedLists[key]}} onPress={() => setCollapsedLists(prev => ({ ...prev, [key]: !prev[key] }))} style={{flexDirection:'row', alignItems:'center', gap:8, paddingVertical:6}}>
                         <Ionicons name="folder-outline" size={19} color="#0284C7" />

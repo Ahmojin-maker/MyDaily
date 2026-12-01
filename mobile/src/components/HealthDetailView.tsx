@@ -35,22 +35,9 @@ export const HealthDetailView: React.FC<Props> = ({
   const [showShortcutGuide, setShowShortcutGuide] = useState(false);
   const [savingWeight, setSavingWeight] = useState(false);
 
-  if (!health) {
-    return (
-      <View style={styles.container}>
-        <MealDiary date={date} />
-        <View style={styles.emptyCard}>
-          <Ionicons name="watch-outline" size={36} color="#A1A1AA" />
-          <Text style={styles.emptyTitle}>暂未拉取到佳明手表数据</Text>
-          <Text style={styles.emptySub}>
-            请下拉刷新或点击右上角设置检查云端连接
-          </Text>
-        </View>
-      </View>
-    );
-  }
-
-  const { activity, body, training_recovery: rec } = health;
+  const body = health?.body;
+  const activity = health?.activity;
+  const rec = health?.training_recovery;
 
   const handleSaveWeight = async () => {
     const num = parseFloat(weightInput.replace(',', '.'));
@@ -108,7 +95,7 @@ export const HealthDetailView: React.FC<Props> = ({
         <View style={styles.statGrid}>
           <View style={styles.statBox}>
             <Text style={styles.statVal}>
-              {body?.total_kcal ?? Math.round(activity.total_kcal || 0)}
+              {body?.total_kcal ?? (activity ? Math.round(activity.total_kcal || 0) : '--')}
             </Text>
             <Text style={styles.statLbl}>今日总消耗</Text>
           </View>
@@ -148,7 +135,7 @@ export const HealthDetailView: React.FC<Props> = ({
         </View>
       </View>
 
-      <MealDiary date={date} />
+      <MealDiary key={date} date={date} onWeight={()=>{setWeightInput(body?.weight_kg ? String(body.weight_kg) : '');setWeightModalOpen(true);}} />
 
       {/* Weight Logger Modal (Garmin Direct + iOS Shortcut -> Apple Health -> 训记) */}
       <KeyboardAwareSheet

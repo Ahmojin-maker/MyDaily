@@ -10,7 +10,7 @@ export interface GarminSleep {
   rem_seconds: number | null;
   awake_seconds: number | null;
   nap_minutes?: number;
-  naps?: Array<{ duration_minutes: number; start_time: string }>;
+  naps?: { duration_minutes: number; start_time: string }[];
 }
 
 export interface GarminBodyBattery {
@@ -302,7 +302,7 @@ export interface GarminWorkoutDetail {
       latitudeDelta: number;
       longitudeDelta: number;
     } | null;
-    coordinates: Array<{ latitude: number; longitude: number }>;
+    coordinates: { latitude: number; longitude: number }[];
   };
   splits: GarminWorkoutSplit[];
   hr_zones: GarminHrZone[];
@@ -409,6 +409,10 @@ export interface SubscriptionItem {
   icloudReminderId?: string | null;
   name: string;
   price: number;
+  priceUnknown?: boolean;
+  initialPrice?: {price: number; unknown?: boolean; currency: SubscriptionCurrency; shareCount: number};
+  endDate?: string;
+  renewals?: {id: string; date: string; price: number; currency: SubscriptionCurrency; shareCount: number}[];
   currency: SubscriptionCurrency;
   cycle: BillingCycle;
   cycleCount?: number;
