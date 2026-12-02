@@ -76,3 +76,8 @@ IPA 更新优先覆盖安装，保留本地缓存与用户数据。保持原始 
 - 睡眠指标不再折叠；每月回顾和最大重量的指定说明删除。餐次内复用现有训记 Skill 授权恢复入口和自动上传，不把授权文件或凭据打进包。缩小营养圆环/快捷图标。
 - 增加缺失的局部淡入，不修改原有已减弱的 KeyboardAwareSheet 和地图收合动画。本机、普通手动备份和原 bundleIdentifier 规则不变。
 - 验证包含 dayTimeline.test.cjs（跨午夜、重叠、缺时间、全分段）和 test_sport_metrics.py（实际容量、速度/踏频）及现有回归；未用真实饮食写入或用户缓存清理做测试。
+
+
+## v1.27.0：单次肌群与香烟管理（2026-12-02）
+
+WorkoutDetail 的 strength_summary 复用 enrich_strength，仅对当前 activity ID 统计，详情缓存升级 v5。缺失组明细明确显示不可计算，不伪造分布。抽烟板块存储 mydaily.cigarettes.v1；价格使用人民币整数分，剩余根数为非负整数，焦油单位 mg/支，未知价格和焦油保存 null。新增 key 纳入 durable 备份及严格恢复校验，不开启自动同步。

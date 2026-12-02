@@ -1,3 +1,4 @@
+import { WorkoutMuscles } from "./WorkoutMuscles";
 import React, { useEffect, useState } from "react";
 import {
   ActivityIndicator,
@@ -775,6 +776,8 @@ export const WorkoutDetailModal: React.FC<Props> = ({
             )}
 
             {/* 8. Strength Exercise Sets (if gym workout) */}
+            {strength && <WorkoutMuscles summary={detail.strength_summary} />}
+
             {detail.strength_sets && detail.strength_sets.length > 0 && (
               <View style={styles.card}>
                 <View style={styles.cardTitleRow}>

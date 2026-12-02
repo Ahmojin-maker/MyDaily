@@ -22,6 +22,23 @@ class MetricsTests(unittest.TestCase):
         self.assertEqual(rows[0]['region_volumes'],{'chest':200,'quadriceps':200,'gluteal':200})
         self.assertEqual(rows[0]['muscle_sets']['胸部'],2)
 
+    def test_single_workout_summary_is_isolated(self):
+        calls = []
+        class Client:
+            def get_activity(self, _):
+                return {"activityTypeDTO":{"typeKey":"strength_training"}, "summaryDTO":{"startTimeLocal":"2026-12-02T10:00:00", "duration":600}}
+            def get_activity_splits(self, _): return {}
+            def get_activity_details(self, *_): return {}
+            def get_activity_exercise_sets(self, activity_id):
+                calls.append(activity_id)
+                return {"exerciseSets":[{"setType":"ACTIVE", "repetitionCount":8, "weight":50000, "exercises":[{"category":"BENCH_PRESS", "name":"BENCH_PRESS"}]}]}
+        with tempfile.TemporaryDirectory() as folder, patch.object(g, "ACT_FULL_CACHE_DIR", Path(folder)), patch.object(strength, "__file__", str(Path(folder)/"strength.py")), patch.object(g, "_fetch_activity_enrichment", return_value={}), patch.object(g, "fetch_run_route", return_value=[]):
+            detail = g.fetch_workout_detail(Client(), "123")
+        self.assertEqual(calls, ["123"])
+        self.assertEqual(detail["strength_summary"]["muscle_volumes"], {"胸部":400})
+        self.assertEqual(detail["strength_summary"]["region_volumes"], {"chest":400})
+        self.assertEqual(detail["strength_summary"]["volume_kg"], 400)
+
     def test_cycling_speed_and_cadence(self):
         class Client:
             def get_activity(self, _):

@@ -11,3 +11,5 @@ MyDailyBackup v2 包含 createdAt 和 snapshot（MyDailySync v1，逐条时间�
 保持 com.ahmojin.mydaily、同签名覆盖安装，不清空本机数据。Expo 与 IPA 沙盒不同，迁移时导出文件并恢复。测试覆盖无密钥恢复、营养目标饮水、旧 AES-GCM 兼容、删除标记、新记录保护、格式校验失败不导入；文件分享与选择仍需真机操作验证。
 
 自 v1.25.0 起包含 mydaily.gearPrices.v1：佳明跑鞋 UUID 对应的人民币分整数。未知价格不存储，免费为 0；清除佳明缓存时保留，恢复备份时验证全部价格格式再合并。
+
+- v1.27.0 起包含香烟管理（mydaily.cigarettes.v1）：名称、剩余根数、购买价格和每支焦油含量；恢复前校验字段、数值范围及重复标识。

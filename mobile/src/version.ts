@@ -1,4 +1,4 @@
-export const APP_VERSION = '1.26.0';
+export const APP_VERSION = '1.27.0';
 
 export interface DevelopmentAttribution {
   platform: string;
@@ -16,6 +16,24 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG_HISTORY: ChangelogEntry[] = [
+  {
+  "version": "1.27.0",
+  "date": "2026-12-02",
+  "development": [
+    {
+      "platform": "Codex",
+      "model": "GPT-6",
+      "reasoning": "未提供",
+      "source": "当前会话系统身份；具体型号与推理强度未提供"
+    }
+  ],
+  "title": "本次训练肌群分布与香烟管理",
+  "changes": [
+    "健身单次记录详情新增正背面肌群训练分布、本次锻炼部位和细分肌群容量，复用佳明有效动作组的重量 × 次数统计，仅展示本次参与的肌群。",
+    "体重饮食新增抽烟板块，可添加、编辑和删除香烟名称／品牌、剩余根数、购买价格及每支焦油含量；价格与焦油含量支持留空，零库存与免费价格正确保留。",
+    "香烟信息仅保存在本机，纳入普通 JSON 手动备份和恢复校验，不启用自动云同步；保持原应用标识并构建未签名 IPA。"
+  ]
+},
   {
   "version": "1.26.0",
   "date": "2026-12-02",

@@ -252,6 +252,7 @@ export interface GarminWorkoutSplit {
 }
 
 export interface GarminWorkoutDetail {
+  strength_summary?: Pick<StrengthWorkout, "volume_kg" | "muscle_sets" | "muscle_regions" | "muscle_volumes" | "region_volumes" | "sets_available" | "unweighted_sets">;
   id: string;
   name: string;
   type_key: string;

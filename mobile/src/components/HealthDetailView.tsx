@@ -1,3 +1,4 @@
+import { CigaretteCard } from "./CigaretteCard";
 import React, { useState } from 'react';
 import {
   ActivityIndicator,
@@ -135,6 +136,7 @@ export const HealthDetailView: React.FC<Props> = ({
         </View>
       </View>
 
+      <CigaretteCard />
       <MealDiary key={date} date={date} onWeight={()=>{setWeightInput(body?.weight_kg ? String(body.weight_kg) : '');setWeightModalOpen(true);}} />
 
       {/* Weight Logger Modal (Garmin Direct + iOS Shortcut -> Apple Health -> 训记) */}

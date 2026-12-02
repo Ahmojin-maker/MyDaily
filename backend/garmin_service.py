@@ -505,7 +505,7 @@ def running_records(client: Garmin, sport: str = "running") -> list[dict[str, st
 def fetch_workout_detail(client: Garmin, activity_id: str) -> dict[str, Any]:
     """Fetch full deep-dive workout analytics (GPS route, splits, HR/Pace/Elevation curves, Running Dynamics)."""
     ACT_FULL_CACHE_DIR.mkdir(parents=True, exist_ok=True)
-    cache_file = ACT_FULL_CACHE_DIR / f"v4-{activity_id}.json"
+    cache_file = ACT_FULL_CACHE_DIR / f"v5-{activity_id}.json"
     if cache_file.exists():
         try:
             return json.loads(cache_file.read_text(encoding="utf-8"))
@@ -747,6 +747,15 @@ def fetch_workout_detail(client: Garmin, activity_id: str) -> dict[str, Any]:
             "elevation_m": elev_series,
         },
     }
+
+    if "strength" in type_key or "fitness_equipment" in type_key:
+        from strength_analytics import enrich_strength
+        training = {"id": str(activity_id), "date": str(summary.get("startTimeLocal") or "")[:10]}
+        enrich_strength(client, [training], _translate_exercise_name)
+        detail_payload["strength_summary"] = training
+
+    if detail_payload.get("strength_summary", {}).get("sets_available") is False:
+        return detail_payload
 
     try:
         cache_file.write_text(json.dumps(detail_payload, ensure_ascii=False, indent=2), encoding="utf-8")

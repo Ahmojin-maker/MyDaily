@@ -1,0 +1,75 @@
+import React, { useEffect, useRef, useState } from "react";
+import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import AsyncStorage, { subscribeStorage } from "../services/syncedStorage";
+import { CIGARETTES_KEY, cigaretteInput, parseCigarettes, type Cigarette } from "../services/cigarettes";
+import { KeyboardAwareSheet } from "./KeyboardAwareSheet";
+
+export function CigaretteCard() {
+  const [rows, setRows] = useState<Cigarette[]>([]);
+  const [ready, setReady] = useState(false);
+  const [error, setError] = useState("");
+  const [editing, setEditing] = useState<string | null>(null);
+  const [name, setName] = useState("");
+  const [remaining, setRemaining] = useState("");
+  const [price, setPrice] = useState("");
+  const [tar, setTar] = useState("");
+  const [busy, setBusy] = useState(false);
+  const saving = useRef(false);
+  useEffect(() => {
+    let live = true;
+    const load = async () => {
+      try { const value = parseCigarettes(await AsyncStorage.getItem(CIGARETTES_KEY)); if (live) { setRows(value); setReady(true); setError(""); } }
+      catch { if (live) setError("香烟记录读取失败，请重新进入页面或从备份恢复。"); }
+    };
+    void load();
+    const off = subscribeStorage(keys => { if (keys.includes(CIGARETTES_KEY)) void load(); });
+    return () => { live = false; off(); };
+  }, []);
+  const open = (row?: Cigarette) => {
+    setEditing(row?.id || "new"); setName(row?.name || ""); setRemaining(String(row?.remaining ?? ""));
+    setPrice(row?.priceCents == null ? "" : String(row.priceCents / 100)); setTar(row?.tarMg == null ? "" : String(row.tarMg));
+  };
+  const change = async (remove = false) => {
+    if (saving.current || !ready || editing === null) return;
+    saving.current = true; setBusy(true);
+    try {
+      const latest = parseCigarettes(await AsyncStorage.getItem(CIGARETTES_KEY));
+      const id = editing === "new" ? `cig-${Date.now()}-${Math.random().toString(36).slice(2, 9)}` : editing;
+      const row = remove ? null : cigaretteInput(id, name, remaining, price, tar);
+      const next = latest.filter(item => item.id !== id);
+      if (row) next.push(row);
+      await AsyncStorage.setItem(CIGARETTES_KEY, JSON.stringify(next)); setRows(next); setEditing(null);
+    } catch (e) { Alert.alert("未保存", e instanceof Error ? e.message : "请稍后重试"); }
+    finally { saving.current = false; setBusy(false); }
+  };
+  return <View style={s.card}>
+    <View style={s.row}><Text style={s.title}>抽烟</Text><Pressable accessibilityRole="button" disabled={!ready} onPress={() => open()} style={s.button}><Text style={s.link}>＋ 添加香烟</Text></Pressable></View>
+    {error ? <Text style={s.note}>{error}</Text> : !ready ? <ActivityIndicator /> : !rows.length ? <Text style={s.note}>添加香烟，记录库存、价格和焦油含量。</Text> : rows.map(row => <Pressable accessibilityRole="button" accessibilityLabel={`编辑${row.name}`} onPress={() => open(row)} key={row.id} style={s.item}>
+      <View style={s.row}><Text style={s.name}>{row.name}</Text><Text style={s.count}>剩余 {row.remaining} 根 ›</Text></View>
+      <Text style={s.note}>价格 {row.priceCents === null ? "未填写" : `¥${(row.priceCents / 100).toFixed(2)}`} · 每支焦油 {row.tarMg === null ? "未填写" : `${row.tarMg} mg`}</Text>
+    </Pressable>)}
+    <KeyboardAwareSheet visible={editing !== null} onClose={() => { if (!saving.current) setEditing(null); }} header={<View style={s.row}><Text style={s.title}>{editing === "new" ? "添加香烟" : "编辑香烟"}</Text><Pressable disabled={busy} onPress={() => setEditing(null)} style={s.button}><Text style={s.link}>取消</Text></Pressable></View>}>
+      <View style={{ gap: 14 }}>
+        <Text style={s.note}>名称／品牌</Text><TextInput accessibilityLabel="香烟名称" value={name} onChangeText={setName} maxLength={80} placeholder="例如：品牌与型号" style={s.input} />
+        <Text style={s.note}>剩余根数</Text><TextInput accessibilityLabel="剩余根数" value={remaining} onChangeText={setRemaining} keyboardType="number-pad" placeholder="0" style={s.input} />
+        <Text style={s.note}>购买价格（元，可留空）</Text><TextInput accessibilityLabel="香烟价格" value={price} onChangeText={setPrice} keyboardType="decimal-pad" placeholder="填写这份香烟的价格" style={s.input} />
+        <Text style={s.note}>每支焦油含量（mg，可留空）</Text><TextInput accessibilityLabel="每支焦油含量" value={tar} onChangeText={setTar} keyboardType="decimal-pad" placeholder="按包装标注填写" style={s.input} />
+        <Pressable disabled={busy} onPress={() => void change()} style={s.save}><Text style={{ color: "white", fontWeight: "700" }}>{busy ? "保存中…" : "保存"}</Text></Pressable>
+        {editing !== "new" && <Pressable disabled={busy} style={s.button} onPress={() => Alert.alert("删除香烟", "确定删除这条香烟记录？", [{ text: "取消", style: "cancel" }, { text: "删除", style: "destructive", onPress: () => void change(true) }])}><Text style={{ color: "#DC2626" }}>删除这条记录</Text></Pressable>}
+      </View>
+    </KeyboardAwareSheet>
+  </View>;
+}
+const s = StyleSheet.create({
+  card: { backgroundColor: "white", borderRadius: 22, padding: 18, gap: 12 },
+  row: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
+  title: { fontSize: 17, fontWeight: "700", color: "#18181B" },
+  name: { fontSize: 15, fontWeight: "600", color: "#334155", flex: 1 },
+  count: { fontSize: 14, fontWeight: "600", color: "#0369A1" },
+  note: { fontSize: 12, lineHeight: 19, color: "#64748B" },
+  link: { color: "#0284C7", fontWeight: "600" },
+  button: { paddingVertical: 10, minHeight: 44, justifyContent: "center" },
+  item: { padding: 14, backgroundColor: "#F4F7FA", borderRadius: 14, gap: 7 },
+  input: { borderWidth: 1, borderColor: "#CBD5E1", padding: 12, borderRadius: 12, fontSize: 16, color: "#18181B" },
+  save: { backgroundColor: "#0284C7", borderRadius: 14, padding: 15, alignItems: "center" },
+});
