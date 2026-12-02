@@ -3,7 +3,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, Polyline as SvgPolyline } from 'react-native-svg';
 
 export interface RouteMapProps {
-  coordinates: Array<{ latitude: number; longitude: number }>;
+  coordinates: { latitude: number; longitude: number }[];
   region: {
     latitude: number;
     longitude: number;
@@ -53,7 +53,7 @@ export const RouteMapCard: React.FC<RouteMapProps> = ({ coordinates }) => {
         <SvgPolyline
           points={pts}
           fill="none"
-          stroke="#EA580C"
+          stroke="#FF2D6F"
           strokeWidth={4}
           strokeLinecap="round"
           strokeLinejoin="round"

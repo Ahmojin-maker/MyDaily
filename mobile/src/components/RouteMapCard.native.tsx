@@ -29,7 +29,7 @@ export const RouteMapCard: React.FC<RouteMapProps> = ({ coordinates, region }) =
         />
         <Polyline
           coordinates={coordinates}
-          strokeColor="#EA580C"
+          strokeColor="#FF2D6F"
           strokeWidth={4.5}
           lineCap="round"
           lineJoin="round"

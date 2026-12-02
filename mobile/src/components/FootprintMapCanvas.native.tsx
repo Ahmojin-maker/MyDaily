@@ -93,7 +93,7 @@ export const FootprintMapCanvas: React.FC<FootprintMapCanvasProps> = ({
         rotateEnabled={false}
       >
         {Object.entries(routes).map(([id, coordinates]) => coordinates.length > 1 && (
-          <Polyline key={id} coordinates={coordinates} strokeColor="#20C997" strokeWidth={3} />
+          <Polyline key={id} coordinates={coordinates} strokeColor="#FF2D6F" strokeWidth={4} />
         ))}
         {cities.map((c) => {
           const active = selectedCity === c.city;
