@@ -10,3 +10,8 @@ assert.equal(c.parseSnapshot(JSON.stringify({format:'MyDailySync',version:1,reco
 assert.equal(c.materialize(records,p.CIGARETTES_KEY,null),raw);
 assert.throws(()=>c.parseSnapshot(JSON.stringify({format:'MyDailySync',version:1,records:{[key]:{...records[key],value:'[{"id":"bad"}]'}}})));
 console.log('PASS: cigarette validation, free/unknown values, zero inventory, duplicate IDs and backup restore validation');
+
+const stock=[{...row,remaining:2},{...row,id:'other',remaining:8}];
+let next=p.deductCigarette(stock,'one');assert.equal(next[0].remaining,1);assert.equal(next[1].remaining,8);assert.equal(stock[0].remaining,2);
+next=p.deductCigarette(next,'one');next=p.deductCigarette(next,'one');assert.equal(next[0].remaining,0);assert.throws(()=>p.deductCigarette(next,'missing'));
+console.log('PASS: smoking and sharing deduct one, zero floor, preserve other inventory and original rows');

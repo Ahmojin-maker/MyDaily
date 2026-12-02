@@ -24,7 +24,7 @@ import Svg, {
 } from "react-native-svg";
 import type { GarminWorkoutDetail } from "../types";
 import { fetchWorkoutDetail } from "../services/api";
-import { splitTableRows } from "../services/splitTable";
+import { fastestKilometerSeconds, splitTableRows } from "../services/splitTable";
 import { RouteMapCard } from "./RouteMapCard";
 import Animated, { FadeIn } from "react-native-reanimated";
 import { SpringPressable } from "./SpringPressable";
@@ -258,6 +258,7 @@ export const WorkoutDetailModal: React.FC<Props> = ({
   const te = detail?.training_effect;
   const rd = detail?.running_dynamics;
 
+  const fastestKm = fastestKilometerSeconds(detail?.splits || []);
   const cycling = /cycl|bik/i.test(detail?.type_key || "");
   const strength = /strength|fitness_equipment/i.test(detail?.type_key || "");
   const speed = (n: number | null | undefined) =>
@@ -357,10 +358,10 @@ export const WorkoutDetailModal: React.FC<Props> = ({
                       <Text style={styles.heroMiniVal}>
                         {cycling
                           ? speed(ov.moving_speed_kmh ?? ov.avg_speed_kmh)
-                          : ov.moving_pace || ov.avg_pace || "--"}
+                          : ov.avg_pace || "--"}
                       </Text>
                       <Text style={styles.heroMiniLbl}>
-                        {cycling ? "移动速度" : "移动配速"}
+                        {cycling ? "移动速度" : "平均配速"}
                       </Text>
                     </View>
                   )}
@@ -377,7 +378,17 @@ export const WorkoutDetailModal: React.FC<Props> = ({
                 </View>
               </View>
 
-              <View style={styles.subSummaryBar}>
+              {!cycling && !strength ? <View style={styles.runSummaryGrid}>
+                {[
+                  { label: "最快一公里配速", value: fastestKm === null ? "--" : fmtPaceSec(fastestKm), unit: "/km", color: "#0284C7" },
+                  { label: "平均心率", value: ov.avg_hr ?? "--", unit: "bpm", color: "#18181B" },
+                  { label: "最大心率", value: ov.max_hr ?? "--", unit: "bpm", color: "#18181B" },
+                ].map((metric, index) => <View key={metric.label} style={[styles.runSummaryMetric, index > 0 && styles.runSummaryDivider]}>
+                  <Text style={[styles.runSummaryValue, { color: metric.color }]}>{metric.value}</Text>
+                  <Text style={styles.runSummaryUnit}>{metric.unit}</Text>
+                  <Text style={styles.runSummaryLabel}>{metric.label}</Text>
+                </View>)}
+              </View> : <View style={styles.subSummaryBar}>
                 <Text style={styles.subSummaryTxt}>
                   {!strength &&
                     (cycling
@@ -388,7 +399,7 @@ export const WorkoutDetailModal: React.FC<Props> = ({
                     ? ` · 出汗约 ${ov.water_estimated_ml}ml`
                     : ""}
                 </Text>
-              </View>
+              </View>}
             </View>
 
             {/* 3. Training Effect (Aerobic & Anaerobic) */}
@@ -923,6 +934,12 @@ const styles = StyleSheet.create({
     color: "#71717A",
     marginTop: 3,
   },
+  runSummaryGrid: { flexDirection: "row", borderTopWidth: 1, borderTopColor: "#EDF0F3", marginTop: 16, paddingTop: 16 },
+  runSummaryMetric: { flex: 1, alignItems: "center", gap: 4, paddingHorizontal: 3 },
+  runSummaryDivider: { borderLeftWidth: 1, borderLeftColor: "#EDF0F3" },
+  runSummaryValue: { fontSize: 21, fontWeight: "700", fontVariant: ["tabular-nums"] },
+  runSummaryUnit: { fontSize: 10, color: "#94A3B8" },
+  runSummaryLabel: { fontSize: 10, color: "#64748B", textAlign: "center" },
   subSummaryBar: {
     backgroundColor: "#F8FAFC",
     borderRadius: 10,

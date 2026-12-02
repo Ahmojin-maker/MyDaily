@@ -29,3 +29,9 @@ export function cigaretteInput(id: string, name: string, remaining: string, pric
   const amount = decimal(price, 1000000, "价格");
   return { id, name: name.trim(), remaining: Number(count), priceCents: amount === null ? null : Math.round(amount * 100), tarMg: decimal(tar, 1000, "每支焦油含量") };
 }
+
+// Both smoking and giving away one cigarette use the same stock deduction.
+export function deductCigarette(rows: Cigarette[], id: string): Cigarette[] {
+  if (!rows.some(row => row.id === id)) throw new Error("这条香烟记录已不存在，请刷新后重试");
+  return rows.map(row => row.id === id ? { ...row, remaining: Math.max(0, row.remaining - 1) } : row);
+}

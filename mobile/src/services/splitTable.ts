@@ -51,3 +51,10 @@ export function splitTableRows(laps: GarminWorkoutSplit[], kilometers: number, c
   if (group.meters) finish();
   return rows;
 }
+
+// Use actual full-kilometer laps, never a short final lap or instantaneous speed.
+export function fastestKilometerSeconds(laps: GarminWorkoutSplit[]): number | null {
+  const seconds = laps.filter(lap => Number.isFinite(lap.distance_km) && Math.abs(lap.distance_km - 1) < 0.005 && Number.isFinite(lap.duration_sec) && lap.duration_sec > 0)
+    .map(lap => lap.duration_sec / lap.distance_km);
+  return seconds.length ? Math.min(...seconds) : null;
+}

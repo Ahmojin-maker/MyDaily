@@ -1,4 +1,4 @@
-export const APP_VERSION = '1.27.0';
+export const APP_VERSION = '1.27.1';
 
 export interface DevelopmentAttribution {
   platform: string;
@@ -16,6 +16,24 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG_HISTORY: ChangelogEntry[] = [
+  {
+  "version": "1.27.1",
+  "date": "2026-12-02",
+  "development": [
+    {
+      "platform": "Codex",
+      "model": "GPT-6",
+      "reasoning": "未提供",
+      "source": "当前会话系统身份；具体型号与推理强度未提供"
+    }
+  ],
+  "title": "香烟库存快捷扣减与跑步数据排版",
+  "changes": [
+    "每种香烟新增“抽一根”“散一根”按钮，均从最新本地库存扣减一根；库存为 0 或保存期间禁用，防止负库存与重复提交，沿用普通 JSON 手动备份。",
+    "跑步详情地图下方将移动配速改为真实平均配速；下方仅保留最快一公里配速、平均心率和最大心率，以三列对齐展示。最快一公里取实际完整公里分段，缺失时显示 --，不使用瞬时最快配速或不足一公里的尾段。",
+    "本次为已有功能小改进，仅递增补丁版本；按用户要求使用 Expo 预览，不重新打包 IPA。"
+  ]
+},
   {
   "version": "1.27.0",
   "date": "2026-12-02",

@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import AsyncStorage, { subscribeStorage } from "../services/syncedStorage";
-import { CIGARETTES_KEY, cigaretteInput, parseCigarettes, type Cigarette } from "../services/cigarettes";
+import { CIGARETTES_KEY, deductCigarette, cigaretteInput, parseCigarettes, type Cigarette } from "../services/cigarettes";
 import { KeyboardAwareSheet } from "./KeyboardAwareSheet";
 
 export function CigaretteCard() {
@@ -42,12 +42,30 @@ export function CigaretteCard() {
     } catch (e) { Alert.alert("未保存", e instanceof Error ? e.message : "请稍后重试"); }
     finally { saving.current = false; setBusy(false); }
   };
+  const deduct = async (id: string) => {
+    if (saving.current || !ready) return;
+    saving.current = true; setBusy(true);
+    try {
+      const next = deductCigarette(parseCigarettes(await AsyncStorage.getItem(CIGARETTES_KEY)), id);
+      await AsyncStorage.setItem(CIGARETTES_KEY, JSON.stringify(next));
+      setRows(next);
+    } catch (e) { Alert.alert("库存未更新", e instanceof Error ? e.message : "请稍后重试"); }
+    finally { saving.current = false; setBusy(false); }
+  };
   return <View style={s.card}>
-    <View style={s.row}><Text style={s.title}>抽烟</Text><Pressable accessibilityRole="button" disabled={!ready} onPress={() => open()} style={s.button}><Text style={s.link}>＋ 添加香烟</Text></Pressable></View>
-    {error ? <Text style={s.note}>{error}</Text> : !ready ? <ActivityIndicator /> : !rows.length ? <Text style={s.note}>添加香烟，记录库存、价格和焦油含量。</Text> : rows.map(row => <Pressable accessibilityRole="button" accessibilityLabel={`编辑${row.name}`} onPress={() => open(row)} key={row.id} style={s.item}>
-      <View style={s.row}><Text style={s.name}>{row.name}</Text><Text style={s.count}>剩余 {row.remaining} 根 ›</Text></View>
-      <Text style={s.note}>价格 {row.priceCents === null ? "未填写" : `¥${(row.priceCents / 100).toFixed(2)}`} · 每支焦油 {row.tarMg === null ? "未填写" : `${row.tarMg} mg`}</Text>
-    </Pressable>)}
+    <View style={s.row}><Text style={s.title}>抽烟</Text><Pressable accessibilityRole="button" disabled={!ready || busy} onPress={() => open()} style={s.button}><Text style={s.link}>＋ 添加香烟</Text></Pressable></View>
+    {error ? <Text style={s.note}>{error}</Text> : !ready ? <ActivityIndicator /> : !rows.length ? <Text style={s.note}>添加香烟，记录库存、价格和焦油含量。</Text> : rows.map(row => <View key={row.id} style={s.item}>
+      <Pressable accessibilityRole="button" accessibilityLabel={`编辑${row.name}`} disabled={busy} onPress={() => open(row)} style={{ gap: 7 }}>
+        <View style={s.row}><Text style={s.name}>{row.name}</Text><Text style={s.count}>剩余 {row.remaining} 根 ›</Text></View>
+        <Text style={s.note}>价格 {row.priceCents === null ? "未填写" : `¥${(row.priceCents / 100).toFixed(2)}`} · 每支焦油 {row.tarMg === null ? "未填写" : `${row.tarMg} mg`}</Text>
+      </Pressable>
+      <View style={s.actions}>{["抽一根", "散一根"].map((action, index) => <Pressable
+        key={action} accessibilityRole="button" accessibilityLabel={`${row.name}${action}`}
+        disabled={busy || row.remaining === 0} onPress={() => void deduct(row.id)}
+        style={[s.stockButton, index === 0 ? s.smokeButton : s.shareButton, (busy || row.remaining === 0) && { opacity: 0.4 }]}>
+        <Text style={{ color: index === 0 ? "#0369A1" : "#475569", fontWeight: "600" }}>{action}</Text>
+      </Pressable>)}</View>
+    </View>)}
     <KeyboardAwareSheet visible={editing !== null} onClose={() => { if (!saving.current) setEditing(null); }} header={<View style={s.row}><Text style={s.title}>{editing === "new" ? "添加香烟" : "编辑香烟"}</Text><Pressable disabled={busy} onPress={() => setEditing(null)} style={s.button}><Text style={s.link}>取消</Text></Pressable></View>}>
       <View style={{ gap: 14 }}>
         <Text style={s.note}>名称／品牌</Text><TextInput accessibilityLabel="香烟名称" value={name} onChangeText={setName} maxLength={80} placeholder="例如：品牌与型号" style={s.input} />
@@ -70,6 +88,10 @@ const s = StyleSheet.create({
   link: { color: "#0284C7", fontWeight: "600" },
   button: { paddingVertical: 10, minHeight: 44, justifyContent: "center" },
   item: { padding: 14, backgroundColor: "#F4F7FA", borderRadius: 14, gap: 7 },
+  actions: { flexDirection: "row", gap: 10, marginTop: 5 },
+  stockButton: { flex: 1, minHeight: 44, borderRadius: 10, alignItems: "center", justifyContent: "center" },
+  smokeButton: { backgroundColor: "#E0F2FE" },
+  shareButton: { backgroundColor: "#E8EDF2" },
   input: { borderWidth: 1, borderColor: "#CBD5E1", padding: 12, borderRadius: 12, fontSize: 16, color: "#18181B" },
   save: { backgroundColor: "#0284C7", borderRadius: 14, padding: 15, alignItems: "center" },
 });

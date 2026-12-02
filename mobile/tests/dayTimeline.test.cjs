@@ -100,3 +100,8 @@ assert.equal(s.splitTableRows([lap(1, 300)], 1)[0][2], "5:00");
 console.log(
   "day timeline: cross-midnight sleep/workout, overlap, all-day, missing data and full cycling splits passed",
 );
+
+assert.equal(s.fastestKilometerSeconds([{distance_km:1,duration_sec:310},{distance_km:1,duration_sec:280},{distance_km:0.2,duration_sec:35}]),280);
+assert.equal(s.fastestKilometerSeconds([{distance_km:2,duration_sec:500},{distance_km:1,duration_sec:0}]),null);
+assert.equal(s.fastestKilometerSeconds([]),null);
+console.log('PASS: fastest kilometer uses complete actual laps, excludes fast tails, long averaged laps and missing times');
