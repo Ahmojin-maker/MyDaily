@@ -1,10 +1,6 @@
 name: Build unsigned iOS IPA
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'mobile/package.json'
   workflow_dispatch:
     inputs:
       api_url:
@@ -12,13 +8,13 @@ on:
         required: false
         default: 'https://mydaily-backend.onrender.com'
       runner:
-        description: '构建机器（ARM 容量不足时可选 Intel，均使用支持当前 SDK 的 macOS 26）'
+        description: '构建机器（默认标准 macos-26-intel，也可按需选 macos-latest）'
         type: choice
         required: false
-        default: macos-latest
+        default: macos-26-intel
         options:
-          - macos-latest
           - macos-26-intel
+          - macos-latest
 
 permissions:
   contents: read

@@ -29,9 +29,9 @@ GitHub 仓库为 https://github.com/Ahmojin-maker/MyDaily ，main 推送会触�
 
 训记连接说明在 docs/xunji-api.md。凭据从本机私有配置读取，避免写入版本日志或提交仓库。
 
-## IPA 打包规则（用户于 2026-11-30 确认）
+## IPA 打包规则（用户于 2026-12-02 更新确认）
 
-用户目前使用 Expo 预览，计划自行签名安装 IPA。X.Y.Z 中 Y 变化（或 X 变化）时，发布同步构建未签名 Release IPA；仅 Z 变化时不自动重打包，继续 Expo 预览。GitHub Actions 的 build-ios-ipa.yml 在 main 推送时比较前后版本，只为功能版构建；手动 workflow_dispatch 仅在用户明确要求补打包或排障时使用。构建完成须核验产物并提供下载入口；不得将已排队或失败构建称为已生成 IPA。未签名 IPA 必须由用户自签后安装。不要在 workflow 输入、日志或 IPA 中内嵌访问口令。
+后续无论大版本、功能版本还是补丁版本，发布时**均不自动构建 IPA**，统一先提供 Expo 预览；**仅当用户明确指示“可以构建 IPA”时**，才手动触发 GitHub Actions 的 `build-ios-ipa.yml`（`workflow_dispatch`）构建未签名 Release IPA。`build-ios-ipa.yml` 已移除 `push` 自动触发，仅保留手动 `workflow_dispatch`。构建完成须核验产物并提供下载入口；不得将已排队或失败构建称为已生成 IPA。未签名 IPA 必须由用户自签后安装。不要在 workflow 输入、日志或 IPA 中内嵌访问口令。
 
 iCloud 同步采用用户在系统“文件”中授权的 iCloud 云盘目录，不依赖 CloudKit。Expo Go 重启可能需重新授权；自签独立包通过本地 MyDailyFolder 模块保存安全范围书签。不要为免费自签配置不可用的 CloudKit entitlement。同步实现和边界见 docs/icloud-sync.md。
 
