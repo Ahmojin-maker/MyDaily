@@ -182,7 +182,8 @@ export const SubscriptionsView: React.FC<Props> = ({
         const nextInfo = computeNextBilling(item.startDate, item.cycle, item);
         const monthlyCny = toMonthlyCny(item);
         const isAlert =
-          item.cycle !== "lifetime" &&
+          (item.cycle !== "lifetime" || !!item.endDate) &&
+          nextInfo.daysRemaining >= 0 &&
           nextInfo.daysRemaining <= item.remindDaysBefore;
         return {
           ...item,
@@ -192,7 +193,11 @@ export const SubscriptionsView: React.FC<Props> = ({
           isAlert,
         };
       })
-      .sort((a, b) => a.daysRemaining - b.daysRemaining);
+      .sort(
+        (a, b) =>
+          (a.daysRemaining < 0 ? Infinity : a.daysRemaining) -
+          (b.daysRemaining < 0 ? Infinity : b.daysRemaining),
+      );
   }, [items]);
 
   const filteredItems = useMemo(() => {
@@ -431,15 +436,16 @@ export const SubscriptionsView: React.FC<Props> = ({
 
   const previewNext = useMemo(() => {
     if (
-      (startDate.trim() && !validStartDate(startDate.trim())) ||
-      (cycle === "custom" &&
-        !validCustomCycle({ cycleCount: Number(cycleCount), cycleUnit }))
+      !endDate.trim() &&
+      ((startDate.trim() && !validStartDate(startDate.trim())) ||
+        (cycle === "custom" &&
+          !validCustomCycle({ cycleCount: Number(cycleCount), cycleUnit })))
     )
       return null;
     return computeNextBilling(startDate.trim(), cycle, {
       cycleCount: Number(cycleCount),
       cycleUnit,
-      endDate,
+      endDate: endDate.trim(),
       renewals: items.find((x) => x.id === editingId)?.renewals,
     });
   }, [startDate, cycle, cycleCount, cycleUnit, endDate, items, editingId]);
@@ -643,13 +649,17 @@ export const SubscriptionsView: React.FC<Props> = ({
                   </View>
 
                   <Text style={styles.subMetaLine}>
-                    {sub.cycle === "lifetime"
-                      ? average === null
-                        ? "日期或金额待补充"
-                        : `平均每月 ${sym}${average.toFixed(2)}`
-                      : Number.isFinite(sub.daysRemaining)
-                        ? `下次续费 ${sub.nextDateStr} · 提前 ${sub.remindDaysBefore} 天提醒`
-                        : sub.nextDateStr}
+                    {sub.endDate
+                      ? sub.daysRemaining < 0
+                        ? `已于 ${sub.endDate} 到期`
+                        : `自定义到期日 ${sub.endDate} · 提前 ${sub.remindDaysBefore} 天提醒`
+                      : sub.cycle === "lifetime"
+                        ? average === null
+                          ? "日期或金额待补充"
+                          : `平均每月 ${sym}${average.toFixed(2)}`
+                        : Number.isFinite(sub.daysRemaining)
+                          ? `下次续费 ${sub.nextDateStr} · 提前 ${sub.remindDaysBefore} 天提醒`
+                          : sub.nextDateStr}
                   </Text>
                   {participantCount(sub) > 1 ? (
                     <Text style={styles.subStartLine}>
@@ -660,7 +670,7 @@ export const SubscriptionsView: React.FC<Props> = ({
                   <Text style={styles.subStartLine}>
                     {sub.cycle === "lifetime"
                       ? `买断于 ${sub.startDate || "未知日期"} · 一次性付款`
-                      : `订阅于 ${sub.startDate || "未知日期"} · ${cycLbl}扣费`}
+                      : `订阅于 ${sub.startDate || "未知日期"} · ${sub.endDate ? `计价周期 ${cycLbl}` : `${cycLbl}扣费`}`}
                   </Text>
                   {sub.endDate ? (
                     <Text style={styles.subStartLine}>
@@ -701,13 +711,17 @@ export const SubscriptionsView: React.FC<Props> = ({
                             : { color: "#52525B" },
                       ]}
                     >
-                      {sub.cycle === "lifetime"
-                        ? "已买断"
-                        : sub.daysRemaining === 0
-                          ? "今天续费!"
-                          : Number.isFinite(sub.daysRemaining)
-                            ? `剩 ${sub.daysRemaining} 天`
-                            : "无续费提醒"}
+                      {sub.daysRemaining < 0
+                        ? `已到期 ${Math.abs(sub.daysRemaining)} 天`
+                        : sub.cycle === "lifetime" && !sub.endDate
+                          ? "已买断"
+                          : sub.daysRemaining === 0
+                            ? sub.endDate
+                              ? "今天到期"
+                              : "今天续费!"
+                            : Number.isFinite(sub.daysRemaining)
+                              ? `剩 ${sub.daysRemaining} 天`
+                              : "无续费提醒"}
                     </Text>
                   </View>
                 </View>
@@ -1013,10 +1027,14 @@ export const SubscriptionsView: React.FC<Props> = ({
             </View>
             <View style={styles.nextPreviewBox}>
               <Text style={styles.nextPreviewLbl}>
-                {cycle === "lifetime" ? "买断平均月成本" : "推算下次续费"}
+                {cycle === "lifetime" && !endDate.trim()
+                  ? "买断平均月成本"
+                  : endDate.trim()
+                    ? "自定义到期日"
+                    : "推算下次续费"}
               </Text>
               <Text style={styles.nextPreviewDate}>
-                {cycle === "lifetime"
+                {cycle === "lifetime" && !endDate.trim()
                   ? (() => {
                       const avg = lifetimeAverage({
                         price: Number(price.replace(",", ".")),
@@ -1035,11 +1053,15 @@ export const SubscriptionsView: React.FC<Props> = ({
                   : (previewNext?.nextDateStr ?? "--")}
               </Text>
               <Text style={styles.nextPreviewRem}>
-                {cycle === "lifetime"
+                {cycle === "lifetime" && !endDate.trim()
                   ? "一次性付款，无需续费"
                   : previewNext && Number.isFinite(previewNext.daysRemaining)
-                    ? `还有 ${previewNext.daysRemaining} 天`
-                    : previewNext ? "无需后续续费提醒" : "请填写有效日期与周期"}
+                    ? previewNext.daysRemaining < 0
+                      ? `已到期 ${Math.abs(previewNext.daysRemaining)} 天`
+                      : `还有 ${previewNext.daysRemaining} 天`
+                    : previewNext
+                      ? "无需后续续费提醒"
+                      : "请填写有效日期与周期"}
               </Text>
             </View>
           </View>
@@ -1056,7 +1078,7 @@ export const SubscriptionsView: React.FC<Props> = ({
           <Text style={styles.subStartLine}>
             {subscriptionDays(startDate, endDate) === null
               ? "起始日和金额可留空，不估算历史花费；月预算仅计算已知金额。可查苹果订阅、支付账单或订单邮件补齐。"
-              : `订阅共 ${subscriptionDays(startDate, endDate)} 天（含首尾）；结束日及之后不再提醒续费。`}
+              : `订阅共 ${subscriptionDays(startDate, endDate)} 天（含首尾）；倒计时与到期提醒以此结束日为准。`}
           </Text>
           {editingId && cycle !== "lifetime" ? (
             <>
@@ -1090,7 +1112,7 @@ export const SubscriptionsView: React.FC<Props> = ({
                     placeholder="实际付款金额"
                   />
                   <Text style={styles.subStartLine}>
-                    保存后更新当前价格，历史续费价格保留。续费提醒从最近付款日的下一个周期开始推算。
+                    保存后更新当前价格，历史续费价格保留。填写结束日时，到期提醒以结束日为准；未填写时，从最近付款日的下一周期推算。
                   </Text>
                 </>
               ) : null}
@@ -1128,9 +1150,13 @@ export const SubscriptionsView: React.FC<Props> = ({
             </>
           ) : null}
           {/* Remind Days Before */}
-          {cycle !== "lifetime" ? (
+          {cycle !== "lifetime" || endDate.trim() ? (
             <>
-              <Text style={styles.fieldLabel}>续费前几天锁屏提醒我？</Text>
+              <Text style={styles.fieldLabel}>
+                {endDate.trim()
+                  ? "到期前几天锁屏提醒我？"
+                  : "续费前几天锁屏提醒我？"}
+              </Text>
               <View style={styles.chipWrapGrid}>
                 {REMIND_OPTIONS.map((d) => {
                   const active = remindDays === d;

@@ -343,9 +343,9 @@ function DashboardScreen() {
 
   const upcomingAlertSubs = useMemo(() => {
     return subscriptions
-      .filter(s => s.cycle !== 'lifetime')
+      .filter(s => s.cycle !== 'lifetime' || s.endDate)
       .map((s) => ({ ...s, ...computeNextBilling(s.startDate, s.cycle, s) }))
-      .filter((s) => s.daysRemaining <= s.remindDaysBefore)
+      .filter((s) => s.daysRemaining >= 0 && s.daysRemaining <= s.remindDaysBefore)
       .sort((a, b) => a.daysRemaining - b.daysRemaining);
   }, [subscriptions]);
 
@@ -360,8 +360,8 @@ function DashboardScreen() {
       list.push({
         kind: 'sub',
         time: sub.daysRemaining === 0 ? '今天' : `${sub.daysRemaining}天后`,
-        title: `💳 ${sub.name} 即将续费 (${sym}${sub.priceUnknown ? '金额未知' : personalPrice(sub).toFixed(2)})`,
-        sub: `续费日 ${sub.nextDateStr} · 如不再使用请及时取消自动扣费`,
+        title: `💳 ${sub.name} ${sub.endDate ? '即将到期' : '即将续费'} (${sym}${sub.priceUnknown ? '金额未知' : personalPrice(sub).toFixed(2)})`,
+        sub: sub.endDate ? `自定义到期日 ${sub.nextDateStr} · 查看是否需要续订` : `续费日 ${sub.nextDateStr} · 如不再使用请及时取消自动扣费`,
       });
     }
 

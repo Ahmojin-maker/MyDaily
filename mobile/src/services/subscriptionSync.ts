@@ -50,7 +50,12 @@ export const CATEGORY_META: Record<
     color: "#DB2777",
     bg: "#FCE7F3",
   },
-  game: {label:"游戏",icon:"game-controller",color:"#7C3AED",bg:"#EDE9FE"},
+  game: {
+    label: "游戏",
+    icon: "game-controller",
+    color: "#7C3AED",
+    bg: "#EDE9FE",
+  },
   fitness: {
     label: "运动健康",
     icon: "barbell",
@@ -147,7 +152,7 @@ function serializeSubNotes(item: SubscriptionItem): string {
       : "";
   const humanLine = `${sharing ? sharing.slice(3) + "\n" : ""}分类：${CATEGORY_META[item.category]?.label || "其他"} · 周期：${cycleLabel(
     item,
-  )} · ${item.cycle === "lifetime" ? "无需续费提醒" : `提前 ${item.remindDaysBefore} 天提醒`}${item.notes ? `\n备注：${item.notes}` : ""}`;
+  )} · ${item.endDate ? `自定义到期日 ${item.endDate} · 提前 ${item.remindDaysBefore} 天提醒` : item.cycle === "lifetime" ? "无需续费提醒" : `提前 ${item.remindDaysBefore} 天提醒`}${item.notes ? `\n备注：${item.notes}` : ""}`;
   return `${humanLine}\n${SUB_META_PREFIX}${JSON.stringify(meta)}${SUB_META_SUFFIX}`;
 }
 
@@ -223,7 +228,7 @@ async function upsertSingleSubToICloud(
   }
   const sym = CURRENCY_META[item.currency]?.symbol || "¥";
   const cycLbl = cycleLabel(item);
-  const remTitle = `💳 ${item.name} 续费 (${sym}${item.priceUnknown ? "未知" : personalPrice(item).toFixed(2)}/${cycLbl})`;
+  const remTitle = `💳 ${item.name} ${item.endDate ? "到期" : "续费"} (${sym}${item.priceUnknown ? "未知" : personalPrice(item).toFixed(2)}/${cycLbl})`;
   const remNotes = serializeSubNotes(item);
   const offsetMinutes = -Math.max(0, item.remindDaysBefore) * 24 * 60;
 

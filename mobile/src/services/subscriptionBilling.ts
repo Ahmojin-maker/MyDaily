@@ -87,6 +87,21 @@ export function computeNextBilling(
   options: Options = {},
   now = new Date(),
 ): { nextDate: Date | null; nextDateStr: string; daysRemaining: number } {
+  if (options.endDate) {
+    if (!validStartDate(options.endDate))
+      return {
+        nextDate: null,
+        nextDateStr: "结束日期无效",
+        daysRemaining: Infinity,
+      };
+    const date = new Date(options.endDate + "T09:30:00");
+    const remaining = Math.round((civil(date) - civil(now)) / 86400000);
+    return {
+      nextDate: remaining >= 0 ? date : null,
+      nextDateStr: options.endDate,
+      daysRemaining: remaining,
+    };
+  }
   if (cycle === "lifetime")
     return { nextDate: null, nextDateStr: "", daysRemaining: Infinity };
   const lastPayment = options.renewals
@@ -125,16 +140,6 @@ export function computeNextBilling(
         candidate = clamped(y, m - 1, d, ++count * step);
     }
   }
-  if (
-    options.endDate &&
-    validStartDate(options.endDate) &&
-    civil(candidate) >= civil(new Date(options.endDate + "T12:00:00"))
-  )
-    return {
-      nextDate: null,
-      nextDateStr: "无后续续费",
-      daysRemaining: Infinity,
-    };
   return {
     nextDate: candidate,
     nextDateStr: `${candidate.getFullYear()}-${String(candidate.getMonth() + 1).padStart(2, "0")}-${String(candidate.getDate()).padStart(2, "0")}`,
