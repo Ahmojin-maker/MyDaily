@@ -1,0 +1,10 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),ts=require('../node_modules/typescript');
+const source=ts.transpileModule(fs.readFileSync('mobile/src/services/gearPricing.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
+const moduleCopy={exports:{}};vm.runInNewContext(`(function(module,exports){${source}\n})`)(moduleCopy,moduleCopy.exports);const p=moduleCopy.exports;
+assert.equal(p.parseGearPriceInput('899.00'),89900);assert.equal(p.parseGearPriceInput('0'),0);assert.equal(p.parseGearPriceInput('  '),null);assert.equal(p.parseGearPriceInput('.50'),50);assert.equal(p.parseGearPriceInput('29,90'),2990);
+for(const raw of ['-1','1.234','NaN','Infinity','1e3','abc','1000000.01'])assert.throws(()=>p.parseGearPriceInput(raw));
+assert.equal(p.gearCostPerKm(89900,100),8.99);assert.equal(p.gearCostPerKm(89900,200),4.495);assert.equal(p.gearCostPerKm(0,100),0);
+for(const km of [0,-1,NaN,Infinity])assert.equal(p.gearCostPerKm(89900,km),null);
+assert.equal(p.gearCostPerKm(undefined,100),null);assert.equal(p.parseGearPrices('{"shoe-1":89900}')['shoe-1'],89900);
+for(const raw of ['[]','null','{"shoe":-1}','{"shoe":1.5}','{"shoe":"89900"}'])assert.throws(()=>p.parseGearPrices(raw));
+console.log('PASS: exact price cents, optional/free/invalid prices, cost per actual km, changing mileage and zero-distance handling');

@@ -83,6 +83,7 @@ const diary=entries=>JSON.stringify({custom:[],days:{'2026-11-30':entries}});
  await a.storage.default.setItem('mydaily_api_token_v1','local-backup-token');
  await a.storage.default.setItem('mydaily.nutritionPreferences.v1',JSON.stringify({goals:{protein:120,water:2000},water:{'2026-12-01':500}}));
  await a.storage.default.setItem('mydaily.strengthDisplay.records',JSON.stringify({expanded:false,pinned:['bench-press']}));
+ await a.storage.default.setItem('mydaily.gearPrices.v1',JSON.stringify({'shoe-1':89900,'shoe-2':0}));
  const archive=await backup.createBackup();
  assert(archive.includes('local-backup-token'),'new backup is readable without encryption');
  assert.equal(JSON.parse(archive).version,2);
@@ -97,6 +98,8 @@ const diary=entries=>JSON.stringify({custom:[],days:{'2026-11-30':entries}});
  const beforeBackup=await fresh.storage.default.getItem(mealKey);
  assert.equal(JSON.parse(await fresh.storage.default.getItem('mydaily.nutritionPreferences.v1')).water['2026-12-01'],500);
  assert.equal(JSON.parse(await fresh.storage.default.getItem('mydaily.strengthDisplay.records')).pinned[0],'bench-press');
+ assert.equal(JSON.parse(await fresh.storage.default.getItem('mydaily.gearPrices.v1'))['shoe-1'],89900);
+ assert.equal(JSON.parse(await fresh.storage.default.getItem('mydaily.gearPrices.v1'))['shoe-2'],0);
  // Build a genuine legacy AES-GCM v1 fixture, preserving encrypted backup compatibility.
  const iv=crypto.randomBytes(12),cipher=crypto.createCipheriv('aes-256-gcm',Buffer.from(backupHex,'hex'),iv);
  const encrypted=Buffer.concat([iv,cipher.update(JSON.stringify(JSON.parse(archive).snapshot)),cipher.final(),cipher.getAuthTag()]).toString('base64');

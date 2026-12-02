@@ -57,7 +57,7 @@ jobs:
   build-ios:
     needs: version
     if: needs.version.outputs.build == 'true'
-    runs-on: ${{ inputs.runner || 'macos-latest' }}
+    runs-on: ${{ inputs.runner || 'macos-26-intel' }}
     timeout-minutes: 60
     env:
       EXPO_NO_TELEMETRY: '1'

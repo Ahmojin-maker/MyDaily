@@ -1,4 +1,6 @@
+import { parseGearPrices, GEAR_PRICES_KEY } from "./gearPricing";
 export const DURABLE_KEYS = [
+  GEAR_PRICES_KEY,
   "mydaily.hiddenReminderListIds",
   "mydaily.hiddenFocusReminderListIds",
   "mydaily.gearPreferences.running",
@@ -205,6 +207,8 @@ export function parseSnapshot(raw: string): Snapshot {
           )
         )
           throw new Error("营养目标或饮水数据格式错误");
+      } else if (parent === GEAR_PRICES_KEY) {
+        parseGearPrices(row.value);
       } else if (parent.includes("gearPreferences")) {
         const prefs = JSON.parse(row.value);
         if (!Array.isArray(prefs?.hidden) || !Array.isArray(prefs?.order))

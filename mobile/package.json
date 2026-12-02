@@ -1,6 +1,6 @@
 {
   "name": "mobile",
-  "version": "1.24.3",
+  "version": "1.25.0",
   "main": "index.ts",
   "dependencies": {
     "@expo/vector-icons": "^15.0.2",
