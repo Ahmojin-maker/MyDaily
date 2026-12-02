@@ -274,5 +274,5 @@ export async function readMonthCalendar(month:string):Promise<{events:CalendarEv
   if(!calendars.length)return {events:[],granted:true};
   const events=await Calendar.getEventsAsync(calendars.map(c=>c.id),new Date(year,num-1,1),new Date(year,num,1));
   return {granted:true,events:events.map(e=>({id:e.id,title:e.title||'日历活动',
-    start:new Date(e.startDate).toISOString(),end:new Date(e.endDate).toISOString(),location:e.location||''}))};
+    start:new Date(e.startDate).toISOString(),end:new Date(e.endDate).toISOString(),location:e.location||'',allDay:!!e.allDay}))};
 }

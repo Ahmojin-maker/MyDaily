@@ -215,7 +215,7 @@ export function NutritionSummary({
             accessibilityRole="button"
             style={s.action}
           >
-            <Ionicons name={a.icon} size={29} color="#3F4C47" />
+            <Ionicons name={a.icon} size={22} color="#3F4C47" />
             <Text style={s.actionText}>{a.label}</Text>
           </Pressable>
         ))}
@@ -346,11 +346,11 @@ const s = StyleSheet.create({
   rings: {
     flexDirection: "row",
     paddingHorizontal: 10,
-    paddingVertical: 22,
+    paddingVertical: 16,
     gap: 6,
   },
   metric: { flex: 1, alignItems: "center" },
-  circle: { width: "100%", aspectRatio: 1 },
+  circle: { width: "84%", aspectRatio: 1, alignSelf: "center" },
   center: {
     position: "absolute",
     top: 0,
@@ -360,7 +360,7 @@ const s = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  value: { fontSize: 23, fontWeight: "700", color: "#151719" },
+  value: { fontSize: 19, fontWeight: "700", color: "#151719" },
   fraction: { fontSize: 10, color: "#929697", marginTop: 3 },
   label: { fontSize: 13, color: "#616767", marginTop: 6, fontWeight: "600" },
   unit: { fontWeight: "400", fontSize: 11 },
@@ -369,7 +369,7 @@ const s = StyleSheet.create({
     flexDirection: "row",
     borderTopWidth: StyleSheet.hairlineWidth,
     borderColor: "#E9EBEA",
-    paddingVertical: 20,
+    paddingVertical: 15,
     paddingHorizontal: 8,
   },
   action: { flex: 1, alignItems: "center", gap: 8 },

@@ -1,15 +1,15 @@
 import type { GarminWorkoutSplit } from '../types';
 
-type Metric = 'avg_hr' | 'cadence' | 'gct_ms';
-const metrics: Metric[] = ['avg_hr', 'cadence', 'gct_ms'];
+type Metric = 'avg_hr' | 'cadence' | 'gct_ms' | 'cycling_cadence';
+const metrics: Metric[] = ['avg_hr', 'cadence', 'gct_ms', 'cycling_cadence'];
 
 function bucket() {
   return { meters: 0, seconds: 0, missingTime: false,
-    sums: { avg_hr: 0, cadence: 0, gct_ms: 0 },
-    weights: { avg_hr: 0, cadence: 0, gct_ms: 0 } };
+    sums: { avg_hr: 0, cadence: 0, gct_ms: 0, cycling_cadence: 0 },
+    weights: { avg_hr: 0, cadence: 0, gct_ms: 0, cycling_cadence: 0 } };
 }
 
-export function splitTableRows(laps: GarminWorkoutSplit[], kilometers: number) {
+export function splitTableRows(laps: GarminWorkoutSplit[], kilometers: number, cycling = false) {
   const limit = Math.round(kilometers * 1000);
   if (!Number.isFinite(limit) || limit < 1) return [];
   const rows: (string | number | null)[][] = [];
@@ -17,8 +17,10 @@ export function splitTableRows(laps: GarminWorkoutSplit[], kilometers: number) {
   function finish() {
     const pace = Math.round(group.seconds * 1000 / group.meters);
     const paceText = group.missingTime ? '—' : `${Math.floor(pace / 60)}:${String(pace % 60).padStart(2, '0')}`;
-    rows.push([rows.length + 1, group.meters / 1000, paceText,
-      ...metrics.map(key => group.weights[key] ? Math.round(group.sums[key] / group.weights[key]) : null)]);
+    const selected: Metric[] = cycling ? ['avg_hr', 'cycling_cadence'] : ['avg_hr', 'cadence', 'gct_ms'];
+    const speed = group.missingTime || group.seconds <= 0 ? '—' : (group.meters / group.seconds * 3.6).toFixed(1);
+    rows.push([rows.length + 1, group.meters / 1000, cycling ? speed : paceText,
+      ...selected.map(key => group.weights[key] ? Math.round(group.sums[key] / group.weights[key]) : null)]);
     group = bucket();
   }
   for (const lap of laps) {

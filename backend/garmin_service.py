@@ -505,7 +505,7 @@ def running_records(client: Garmin, sport: str = "running") -> list[dict[str, st
 def fetch_workout_detail(client: Garmin, activity_id: str) -> dict[str, Any]:
     """Fetch full deep-dive workout analytics (GPS route, splits, HR/Pace/Elevation curves, Running Dynamics)."""
     ACT_FULL_CACHE_DIR.mkdir(parents=True, exist_ok=True)
-    cache_file = ACT_FULL_CACHE_DIR / f"v3-{activity_id}.json"
+    cache_file = ACT_FULL_CACHE_DIR / f"v4-{activity_id}.json"
     if cache_file.exists():
         try:
             return json.loads(cache_file.read_text(encoding="utf-8"))
@@ -608,6 +608,8 @@ def fetch_workout_detail(client: Garmin, activity_id: str) -> dict[str, Any]:
                 "pace_text": _pace_sec_to_str(l_pace_s) or "--",
                 "avg_hr": int(round(float(lap["averageHR"]))) if lap.get("averageHR") else None,
                 "max_hr": int(round(float(lap["maxHR"]))) if lap.get("maxHR") else None,
+                "speed_kmh": round(l_dist_m / l_dur_s * 3.6, 2) if l_dur_s > 0 else None,
+                "cycling_cadence": int(round(float(lap["averageBikeCadence"]))) if lap.get("averageBikeCadence") is not None else None,
                 "cadence": int(round(float(lap["averageRunCadence"]))) if lap.get("averageRunCadence") else None,
                 "stride_cm": round(float(lap["strideLength"]), 1) if lap.get("strideLength") else None,
                 "gct_ms": int(round(float(lap["groundContactTime"]))) if lap.get("groundContactTime") else None,
@@ -624,6 +626,7 @@ def fetch_workout_detail(client: Garmin, activity_id: str) -> dict[str, Any]:
 
     hr_series: list[float] = []
     pace_series: list[float] = []
+    speed_series: list[float] = []
     elev_series: list[float] = []
     time_labels: list[str] = []
 
@@ -652,6 +655,7 @@ def fetch_workout_detail(client: Garmin, activity_id: str) -> dict[str, Any]:
 
         if i_spd is not None and i_spd < len(arr) and arr[i_spd] is not None:
             spd = float(arr[i_spd])
+            speed_series.append(round(max(0, spd) * 3.6, 2))
             if spd >= 1.1:  # faster than ~15'09"/km (actual running/brisk movement)
                 p_s = min(720, max(160, int(round(1000.0 / spd))))
                 last_valid_pace = p_s
@@ -687,6 +691,9 @@ def fetch_workout_detail(client: Garmin, activity_id: str) -> dict[str, Any]:
             "distance_km": dist_km,
             "duration_text": _format_race_clock(dur_sec) or "--",
             "moving_duration_text": _format_race_clock(mov_sec) or "--",
+            "avg_speed_kmh": round(float(summary["averageSpeed"]) * 3.6, 2) if summary.get("averageSpeed") is not None else None,
+            "moving_speed_kmh": round(float(summary["averageMovingSpeed"]) * 3.6, 2) if summary.get("averageMovingSpeed") is not None else None,
+            "max_speed_kmh": round(float(summary["maxSpeed"]) * 3.6, 2) if summary.get("maxSpeed") is not None else None,
             "avg_pace": _pace_sec_to_str(avg_pace_s),
             "moving_pace": _pace_sec_to_str(mov_pace_s),
             "max_pace": _pace_sec_to_str(max_pace_s),
@@ -712,6 +719,7 @@ def fetch_workout_detail(client: Garmin, activity_id: str) -> dict[str, Any]:
             "training_load": int(round(float(summary["activityTrainingLoad"]))) if summary.get("activityTrainingLoad") else None,
         },
         "running_dynamics": {
+            "cycling_cadence": int(round(float(summary["averageBikeCadence"]))) if summary.get("averageBikeCadence") is not None else None,
             "avg_cadence_spm": avg_moving_cadence,
             "overall_cadence_spm": int(round(float(summary["averageRunCadence"]))) if summary.get("averageRunCadence") else None,
             "max_cadence_spm": int(round(float(summary["maxRunCadence"]))) if summary.get("maxRunCadence") else None,
@@ -735,6 +743,7 @@ def fetch_workout_detail(client: Garmin, activity_id: str) -> dict[str, Any]:
             "x_ticks": x_ticks,
             "heart_rate": hr_series,
             "pace_sec": pace_series,
+            "speed_kmh": speed_series,
             "elevation_m": elev_series,
         },
     }

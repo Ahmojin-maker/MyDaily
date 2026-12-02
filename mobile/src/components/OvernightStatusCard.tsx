@@ -1,7 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import * as Haptics from 'expo-haptics';
 import Animated, {
   FadeInDown,
   LinearTransition,
@@ -10,7 +9,6 @@ import Animated, {
   withSpring,
 } from 'react-native-reanimated';
 import type { GarminOvernightMetric, GarminOvernightStatus } from '../types';
-import { SpringPressable } from './SpringPressable';
 
 interface Props {
   overnight?: GarminOvernightStatus | null;
@@ -42,7 +40,7 @@ const MetricBarRow: React.FC<{ m: GarminOvernightMetric }> = ({ m }) => {
 
   const animPct = useSharedValue(50);
   useEffect(() => {
-    animPct.value = withSpring(targetPct, { damping: 18, stiffness: 220 });
+    animPct.set(withSpring(targetPct, { damping: 18, stiffness: 220 }));
   }, [targetPct, animPct]);
 
   const dotAnimStyle = useAnimatedStyle(() => ({
@@ -116,22 +114,7 @@ const MetricBarRow: React.FC<{ m: GarminOvernightMetric }> = ({ m }) => {
 export const OvernightStatusCard: React.FC<Props> = ({
   overnight,
   compact = true,
-  defaultExpanded = false,
 }) => {
-  const [expanded, setExpanded] = useState(defaultExpanded || !compact);
-  const chevronRot = useSharedValue(defaultExpanded || !compact ? 180 : 0);
-
-  useEffect(() => {
-    chevronRot.value = withSpring(expanded ? 180 : 0, {
-      damping: 20,
-      stiffness: 280,
-    });
-  }, [expanded, chevronRot]);
-
-  const chevronStyle = useAnimatedStyle(() => ({
-    transform: [{ rotate: `${chevronRot.value}deg` }],
-  }));
-
   if (!overnight || !overnight.metrics || overnight.metrics.length === 0) {
     return null;
   }
@@ -147,25 +130,14 @@ export const OvernightStatusCard: React.FC<Props> = ({
     .filter((m) => m.is_outlier)
     .concat(activeMetrics.filter((m) => !m.is_outlier));
 
-  const visibleMetrics = expanded
-    ? sortedMetrics
-    : sortedMetrics.slice(0, hasOutlier ? 2 : 3);
+  const visibleMetrics = sortedMetrics;
 
   return (
     <Animated.View
       layout={LinearTransition.springify().damping(22).stiffness(260)}
       style={styles.card}
     >
-      <SpringPressable
-        style={styles.headerRow}
-        scaleDown={0.985}
-        onPress={() => {
-          if (compact) {
-            Haptics.selectionAsync().catch(() => {});
-            setExpanded((v) => !v);
-          }
-        }}
-      >
+      <View style={styles.headerRow}>
         <View style={styles.titleLeft}>
           <View
             style={[
@@ -205,13 +177,9 @@ export const OvernightStatusCard: React.FC<Props> = ({
               </Text>
             </View>
           )}
-          {compact && (
-            <Animated.View style={chevronStyle}>
-              <Ionicons name="chevron-down" size={16} color="#A1A1AA" />
-            </Animated.View>
-          )}
+
         </View>
-      </SpringPressable>
+      </View>
 
       <Animated.View
         layout={LinearTransition.springify().damping(22).stiffness(260)}

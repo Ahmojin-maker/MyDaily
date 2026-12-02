@@ -242,6 +242,8 @@ export interface GarminWorkoutSplit {
   avg_hr: number | null;
   max_hr: number | null;
   cadence: number | null;
+  cycling_cadence?: number | null;
+  speed_kmh?: number | null;
   stride_cm: number | null;
   gct_ms: number | null;
   vert_osc_cm: number | null;
@@ -258,6 +260,9 @@ export interface GarminWorkoutDetail {
     distance_km: number;
     duration_text: string;
     moving_duration_text: string;
+    avg_speed_kmh?: number | null;
+    moving_speed_kmh?: number | null;
+    max_speed_kmh?: number | null;
     avg_pace: string | null;
     moving_pace: string | null;
     max_pace: string | null;
@@ -283,6 +288,7 @@ export interface GarminWorkoutDetail {
     training_load: number | null;
   };
   running_dynamics: {
+    cycling_cadence?: number | null;
     avg_cadence_spm: number | null;
     overall_cadence_spm: number | null;
     max_cadence_spm: number | null;
@@ -311,6 +317,7 @@ export interface GarminWorkoutDetail {
     x_ticks: string[];
     heart_rate: number[];
     pace_sec: number[];
+    speed_kmh?: number[];
     elevation_m: number[];
   };
 }
@@ -440,6 +447,8 @@ export interface StrengthWorkout extends GarminWorkoutItem {
   volume_kg?: number | null;
   muscle_sets?: Record<string, number>;
   muscle_regions?: Record<string, number>;
+  muscle_volumes?: Record<string, number>;
+  region_volumes?: Record<string, number>;
   unweighted_sets?: number;
   sets_available?: boolean;
 }
@@ -457,10 +466,11 @@ export interface GarminStrengthHubData {
 }
 
 export interface ActivityCalendarWorkout extends GarminWorkoutItem {
+  duration_seconds?: number;
   sport: 'running' | 'cycling' | 'strength' | 'other';
   volume_kg?: number | null;
   sets_available?: boolean;
   location?: string;
 }
 export interface ActivityCalendarData { month:string; workouts: ActivityCalendarWorkout[]; }
-export interface CalendarEvent { id:string; title:string; start:string; end:string; location:string; }
+export interface CalendarEvent { id:string; title:string; start:string; end:string; location:string; allDay?:boolean; }

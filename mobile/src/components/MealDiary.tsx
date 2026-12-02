@@ -1,3 +1,5 @@
+import Animated, { FadeIn } from "react-native-reanimated";
+import { XunjiConnection } from "./XunjiConnection";
 import React, { useEffect, useRef, useState } from "react";
 import {
   Alert,
@@ -75,6 +77,7 @@ export function MealDiary({
   const [retry, setRetry] = useState(0);
   const [day, setDay] = useState(date);
   const [meal, setMeal] = useState(meals[0]);
+  const [connectionOpen, setConnectionOpen] = useState(false);
   const [choosing, setChoosing] = useState(false);
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -289,6 +292,9 @@ export function MealDiary({
           </View>
         }
       >
+        <Animated.View key={`${choosing}-${editing}-${meal}`} entering={FadeIn.duration(180)}>
+        <View style={s.row}><Text style={s.sub}>保存后自动同步训记 · 对应当前餐次</Text><Button title="训记连接" onPress={() => setConnectionOpen(v => !v)} /></View>
+        {connectionOpen && <XunjiConnection diet />}
         {!choosing ? (
           <>
             <View style={s.card}>
@@ -522,6 +528,7 @@ export function MealDiary({
             </View>
           </>
         )}
+        </Animated.View>
       </KeyboardAwareSheet>
     </View>
   );

@@ -852,6 +852,7 @@ function DashboardScreen() {
             </View>
 
             {/* Reminders Section */}
+            <Animated.View key={`${todoSubMode}-${showCompleted}`} entering={FadeIn.duration(180)}>
             {(todoSubMode === 'reminders') && (
               <View style={{ gap: 10 }}>
                 <View style={{flexDirection:'row',justifyContent:'flex-end'}}>
@@ -934,6 +935,7 @@ function DashboardScreen() {
                 onAddActionToReminders={handleAddVoiceAction}
               />
             )}
+            </Animated.View>
           </Animated.View>
         )}
 

@@ -1,4 +1,5 @@
 import { StrengthDisplaySection } from "./StrengthDisplaySection";
+import Animated, { FadeIn } from "react-native-reanimated";
 import React, { useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { MuscleBody, muscleLabels } from "./MuscleBody";
@@ -120,10 +121,6 @@ export function StrengthOverview({
             );
           })}
       </View>
-      <Text style={s.hint}>
-        容量 = 重量 × 次数（kg·次）。颜色越深容量越大；边框表示有训练，?
-        表示有缺失的组明细。无负重组按 0 计容量。
-      </Text>
     </View>
   );
 }
@@ -167,6 +164,18 @@ export function MuscleDistribution({ data }: { data: GarminStrengthHubData }) {
   for (const w of workouts)
     for (const [g, n] of Object.entries(w.muscle_sets || {}))
       counts[g] = (counts[g] || 0) + n;
+  const volumes: Record<string, number> = {};
+  const regionVolumes: Record<string, number> = {};
+  for (const w of workouts) {
+    for (const [key, value] of Object.entries(w.muscle_volumes || {}))
+      volumes[key] = (volumes[key] || 0) + value;
+    for (const [key, value] of Object.entries(w.region_volumes || {}))
+      regionVolumes[key] = (regionVolumes[key] || 0) + value;
+  }
+  const hasVolumes = workouts.some((w) => w.sets_available !== false && w.muscle_volumes != null);
+  const incompleteVolumes = workouts.some((w) => w.sets_available === false || w.muscle_volumes == null);
+  const volumeText = (value: number) =>
+    hasVolumes ? `${fmt(value)}${incompleteVolumes ? "+" : ""} kg·次` : "容量待同步";
   const peak = Math.max(1, ...Object.values(counts));
   return (
     <View style={s.card}>
@@ -202,74 +211,87 @@ export function MuscleDistribution({ data }: { data: GarminStrengthHubData }) {
           <Text style={{ opacity: offset >= 0 ? 0.3 : 1 }}>下一期 ›</Text>
         </Pressable>
       </View>
-      <Text style={s.hint}>
-        {workouts.length} 次训练 ·{" "}
-        {Math.round(
-          workouts.reduce((n, w) => n + (w.duration_seconds || 0), 0) / 60,
-        )}{" "}
-        分钟 · {fmt(workouts.reduce((n, w) => n + (w.calories || 0), 0))} kcal ·
-        容量 {fmt(workouts.reduce((n, w) => n + (w.volume_kg || 0), 0))} kg·次
-      </Text>
-      <MuscleBody values={regions} />
-      <Text style={s.hint}>
-        按佳明 ACTIVE
-        有效组统计，肌群按动作类别映射，可能包含热身组；未知动作计入未分类。人体图按动作名称优先匹配主要参与肌群，一组可能涉及多个肌群；显示范围取决于佳明记录的动作明细。
-      </Text>
-      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-        {groups.map((g) => (
-          <View
-            key={g}
-            style={{
-              width: "30%",
-              backgroundColor: "#F4F7FA",
-              borderRadius: 12,
-              padding: 10,
-              gap: 6,
-            }}
-          >
-            <Text>{g}</Text>
-            <Text style={s.hint}>{counts[g] || 0} 组</Text>
+      <Animated.View
+        key={`${period}-${offset}`}
+        entering={FadeIn.duration(180)}
+        style={{ gap: 12 }}
+      >
+        <Text style={s.hint}>
+          {workouts.length} 次训练 ·{" "}
+          {Math.round(
+            workouts.reduce((n, w) => n + (w.duration_seconds || 0), 0) / 60,
+          )}{" "}
+          分钟 · {fmt(workouts.reduce((n, w) => n + (w.calories || 0), 0))} kcal
+          · 容量 {fmt(workouts.reduce((n, w) => n + (w.volume_kg || 0), 0))}{" "}
+          kg·次
+        </Text>
+        <MuscleBody values={regions} />
+        <Text style={s.hint}>
+          按佳明 ACTIVE
+          有效组统计，肌群按动作类别映射，可能包含热身组；未知动作计入未分类。人体图按动作名称优先匹配主要参与肌群，一组可能涉及多个肌群；显示范围取决于佳明记录的动作明细。
+        </Text>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+          {groups.map((g) => (
             <View
-              style={{ height: 4, backgroundColor: "#E7EBEF", borderRadius: 2 }}
+              key={g}
+              style={{
+                width: "30%",
+                backgroundColor: "#F4F7FA",
+                borderRadius: 12,
+                padding: 10,
+                gap: 6,
+              }}
             >
+              <Text>{g}</Text>
+              <Text style={s.hint}>{counts[g] || 0} 组</Text>
+              <Text style={s.hint}>{volumeText(volumes[g] || 0)}</Text>
               <View
                 style={{
                   height: 4,
-                  width: `${((counts[g] || 0) / peak) * 100}%`,
-                  backgroundColor: "#1689EE",
+                  backgroundColor: "#E7EBEF",
                   borderRadius: 2,
                 }}
-              />
+              >
+                <View
+                  style={{
+                    height: 4,
+                    width: `${((counts[g] || 0) / peak) * 100}%`,
+                    backgroundColor: "#1689EE",
+                    borderRadius: 2,
+                  }}
+                />
+              </View>
             </View>
-          </View>
-        ))}
-      </View>
-      <StrengthDisplaySection
-        name="muscles"
-        title="细分肌群"
-        items={Object.entries(muscleLabels).map(([key, label]) => ({
-          id: key,
-          label,
-          content: (
-            <View
-              style={{
-                padding: 8,
-                borderRadius: 8,
-                backgroundColor: "#F4F7FA",
-              }}
-            >
-              <Text style={s.hint}>
-                {label} · {regions[key] || 0} 组
-              </Text>
-            </View>
-          ),
-        }))}
-      />
-      {workouts.some((w) => w.sets_available === false) && (
-        <Text style={s.hint}>
-          本期部分训练没有可用组明细，肌群与容量为已读取部分。
-        </Text>
-      )}
+          ))}
+        </View>
+        <StrengthDisplaySection
+          name="muscles"
+          title="细分肌群"
+          items={Object.entries(muscleLabels).map(([key, label]) => ({
+            id: key,
+            label,
+            content: (
+              <View
+                style={{
+                  padding: 8,
+                  borderRadius: 8,
+                  backgroundColor: "#F4F7FA",
+                }}
+              >
+                <Text style={s.hint}>
+                  {label} · {regions[key] || 0} 组 ·{" "}
+                  {volumeText(regionVolumes[key] || 0)}
+                </Text>
+              </View>
+            ),
+          }))}
+        />
+        {workouts.some((w) => w.sets_available === false) && (
+          <Text style={s.hint}>
+            本期部分训练没有可用组明细，肌群与容量为已读取部分。
+          </Text>
+        )}
+      </Animated.View>
     </View>
   );
 }
@@ -283,11 +305,6 @@ export function StrengthRecords({
 }) {
   return (
     <View style={s.card}>
-      {!!data.sets_missing && (
-        <Text style={s.hint}>
-          {data.sets_missing} 场训练尚无可用组明细，纪录基于已读取数据。
-        </Text>
-      )}
       {!data.records?.length && (
         <Text style={s.hint}>暂无有明确重量的动作记录</Text>
       )}

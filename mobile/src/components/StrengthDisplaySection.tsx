@@ -1,3 +1,4 @@
+import Animated, { FadeIn, LinearTransition } from "react-native-reanimated";
 import React, { useEffect, useState } from "react";
 import { Alert, Pressable, Text, View } from "react-native";
 import Storage, { subscribeStorage } from "../services/syncedStorage";
@@ -91,7 +92,8 @@ export function StrengthDisplaySection({
             : "暂无可用记录"}
         </Text>
       ) : null}
-      <View
+      <Animated.View
+        layout={LinearTransition.duration(180)}
         style={{
           flexDirection: name === "muscles" ? "row" : "column",
           flexWrap: "wrap",
@@ -99,14 +101,16 @@ export function StrengthDisplaySection({
         }}
       >
         {visible.map((item) => (
-          <View
+          <Animated.View
+            entering={FadeIn.duration(180)}
+            layout={LinearTransition.duration(180)}
             key={item.id}
             style={name === "muscles" ? { width: "46%" } : { width: "100%" }}
           >
             {item.content}
-          </View>
+          </Animated.View>
         ))}
-      </View>
+      </Animated.View>
       <KeyboardAwareSheet
         visible={open}
         onClose={() => setOpen(false)}

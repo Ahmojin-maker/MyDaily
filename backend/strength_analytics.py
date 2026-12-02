@@ -129,6 +129,8 @@ def enrich_strength(client, workouts, translate):
                 Path(tmp.name).replace(path)
             counts = {}
             regions = {}
+            group_volumes = {}
+            region_volumes = {}
             exercises = {}
             volume = 0
             unweighted = 0
@@ -150,16 +152,19 @@ def enrich_strength(client, workouts, translate):
                     unweighted += 1
                 else:
                     volume += weight * reps
+                    group_volumes[group] = group_volumes.get(group, 0) + weight * reps
+                    for region in muscle_regions(category, name):
+                        region_volumes[region] = region_volumes.get(region, 0) + weight * reps
                     if not name and category in (None, "UNKNOWN"):
                         continue
                     old = exercises.get(identity)
                     if not old or weight > old["weight_kg"]:
                         exercises[identity] = {"id":identity, "name":identity,
                             "weight_kg":round(weight,2), "reps":reps, "activity_id":item["id"], "date":item["date"]}
-            item.update(volume_kg=round(volume,1), muscle_sets=counts, muscle_regions=regions, unweighted_sets=unweighted, sets_available=True)
+            item.update(volume_kg=round(volume,1), muscle_sets=counts, muscle_regions=regions, muscle_volumes=group_volumes, region_volumes=region_volumes, unweighted_sets=unweighted, sets_available=True)
             return list(exercises.values())
         except Exception:
-            item.update(volume_kg=None, muscle_sets={}, muscle_regions={}, unweighted_sets=0, sets_available=False)
+            item.update(volume_kg=None, muscle_sets={}, muscle_regions={}, muscle_volumes={}, region_volumes={}, unweighted_sets=0, sets_available=False)
             return []
 
     best = {}
