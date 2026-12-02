@@ -20,6 +20,7 @@ import type {
   GarminGearItem,
   GarminRacePredictions,
 } from "../types";
+import { RunningPlanCard } from "./RunningPlanCard";
 import { GearCard } from "./GearCard";
 import { RunningFootprintModal } from "./RunningFootprintModal";
 import { SpringPressable } from "./SpringPressable";
@@ -613,6 +614,7 @@ export const RunningHubView: React.FC<Props> = ({
         </Animated.View>
       </View>
 
+      {!cycling && <RunningPlanCard hub={hub} />}
       <GearCard items={gear} sport={sport} />
 
       {/* Full-Screen Unlocked Cities Map Diary Modal */}

@@ -1,3 +1,5 @@
+import { useRunningPlan } from "../services/runningPlanStorage";
+import { planEvents } from "../services/runningPlan";
 import { DayTimeline } from "./DayTimeline";
 import React, { useEffect, useState } from "react";
 import {
@@ -53,6 +55,8 @@ export function ActivityCalendarPage({
   onClose,
   onSelectDate,
 }: Props) {
+  const { plan } = useRunningPlan();
+  const planned = planEvents(plan);
   const [dailyOpen, setDailyOpen] = useState(false);
   const [day, setDay] = useState(selectedDate);
   const [month, setMonth] = useState(selectedDate.slice(0, 7));
@@ -71,7 +75,10 @@ export function ActivityCalendarPage({
   const [retry, setRetry] = useState(0);
   const queryKey = `${month}:${retry}`;
   const workouts = result?.key === queryKey ? result.workouts : [];
-  const events = calendarResult?.key === queryKey ? calendarResult.events : [];
+  const events: CalendarEvent[] = [
+    ...(calendarResult?.key === queryKey ? calendarResult.events : []),
+    ...planned,
+  ];
   const loading = result?.key !== queryKey;
   const hint = result?.key === queryKey ? result.hint : "";
   const calendarHint =
@@ -125,7 +132,7 @@ export function ActivityCalendarPage({
     const date = parseDay(`${month}-01`);
     date.setMonth(date.getMonth() + offset);
     const next = localDate(date).slice(0, 7);
-    if (next <= today.slice(0, 7) && next >= "1900-01") {
+    if (next <= "2099-12" && next >= "1900-01") {
       setMonth(next);
       setDay(`${next}-01`);
     }
@@ -155,9 +162,17 @@ export function ActivityCalendarPage({
               <Pressable onPress={() => setDailyOpen(false)}>
                 <Text style={styles.link}>‹ 返回月历</Text>
               </Pressable>
-              {loading && <ActivityIndicator accessibilityLabel="正在读取当月运动" />}
-              {!!hint && <Pressable onPress={() => setRetry(v => v + 1)}><Text style={styles.hint}>{hint} · 重试</Text></Pressable>}
-              {!!calendarHint && <Text style={styles.hint}>{calendarHint}</Text>}
+              {loading && (
+                <ActivityIndicator accessibilityLabel="正在读取当月运动" />
+              )}
+              {!!hint && (
+                <Pressable onPress={() => setRetry((v) => v + 1)}>
+                  <Text style={styles.hint}>{hint} · 重试</Text>
+                </Pressable>
+              )}
+              {!!calendarHint && (
+                <Text style={styles.hint}>{calendarHint}</Text>
+              )}
               <DayTimeline
                 key={day}
                 day={day}
@@ -186,14 +201,11 @@ export function ActivityCalendarPage({
                   </Text>
                 </Pressable>
                 <Pressable
-                  disabled={month >= today.slice(0, 7)}
+                  disabled={month >= "2099-12"}
                   onPress={() => moveMonth(1)}
                 >
                   <Text
-                    style={[
-                      styles.arrow,
-                      month >= today.slice(0, 7) && styles.dim,
-                    ]}
+                    style={[styles.arrow, month >= "2099-12" && styles.dim]}
                   >
                     ›
                   </Text>
@@ -213,7 +225,7 @@ export function ActivityCalendarPage({
                     onPress={() => {
                       if (
                         /^(19|20)\d{2}-(0[1-9]|1[0-2])$/.test(jump) &&
-                        jump <= today.slice(0, 7)
+                        jump <= "2099-12"
                       ) {
                         setMonth(jump);
                         setDay(`${jump}-01`);
@@ -241,7 +253,6 @@ export function ActivityCalendarPage({
                   return (
                     <Pressable
                       key={date}
-                      disabled={date > today}
                       onPress={() => {
                         setDay(date);
                         setDailyOpen(true);
@@ -293,7 +304,16 @@ export function ActivityCalendarPage({
                         </Text>
                       ) : null}
                       {dailyEvents.length > 0 ? (
-                        <Text style={styles.event} numberOfLines={1}>
+                        <Text
+                          style={[
+                            styles.event,
+                            dailyEvents[0].planned && {
+                              color: "#6D28D9",
+                              backgroundColor: "#EDE9FE",
+                            },
+                          ]}
+                          numberOfLines={1}
+                        >
                           {dailyEvents[0].title}
                           {dailyEvents.length > 1
                             ? ` +${dailyEvents.length - 1}`
@@ -352,11 +372,16 @@ export function ActivityCalendarPage({
           )}
         </ScrollView>
         <Pressable
-          style={styles.button}
+          disabled={dailyOpen && day > today}
+          style={[styles.button, dailyOpen && day > today && { opacity: 0.5 }]}
           onPress={() => (dailyOpen ? onSelectDate(day) : setDailyOpen(true))}
         >
           <Text style={styles.buttonText}>
-            {dailyOpen ? "查看当天数据" : "查看当天日程表"}
+            {dailyOpen
+              ? day > today
+                ? "未来日期暂无健康数据"
+                : "查看当天数据"
+              : "查看当天日程表"}
           </Text>
         </Pressable>
       </SafeAreaView>

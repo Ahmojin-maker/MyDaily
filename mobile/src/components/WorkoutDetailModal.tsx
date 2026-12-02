@@ -24,7 +24,10 @@ import Svg, {
 } from "react-native-svg";
 import type { GarminWorkoutDetail } from "../types";
 import { fetchWorkoutDetail } from "../services/api";
-import { fastestKilometerSeconds, splitTableRows } from "../services/splitTable";
+import {
+  fastestKilometerSeconds,
+  splitTableRows,
+} from "../services/splitTable";
 import { RouteMapCard } from "./RouteMapCard";
 import Animated, { FadeIn } from "react-native-reanimated";
 import { SpringPressable } from "./SpringPressable";
@@ -263,8 +266,18 @@ export const WorkoutDetailModal: React.FC<Props> = ({
   const strength = /strength|fitness_equipment/i.test(detail?.type_key || "");
   const speed = (n: number | null | undefined) =>
     n != null && Number.isFinite(n) ? `${n.toFixed(1)} km/h` : "--";
-  const rows = splitTableRows(detail?.splits || [], intervalKm, cycling);
-  const bars = splitTableRows(detail?.splits || [], 1, cycling);
+  const exactSplits =
+    cycling && detail?.splits_source !== "fit-records"
+      ? []
+      : detail?.splits || [];
+  const fullSpeeds = exactSplits
+    .filter(
+      (lap) => Math.abs(lap.distance_km - 1) < 0.005 && lap.duration_sec > 0,
+    )
+    .map((lap) => 3600 / lap.duration_sec);
+  const fastestSpeed = fullSpeeds.length ? Math.max(...fullSpeeds) : null;
+  const rows = splitTableRows(exactSplits, intervalKm, cycling);
+  const bars = splitTableRows(exactSplits, 1, cycling);
   const values = bars.map((row) =>
     cycling
       ? Number(row[2])
@@ -378,28 +391,68 @@ export const WorkoutDetailModal: React.FC<Props> = ({
                 </View>
               </View>
 
-              {!cycling && !strength ? <View style={styles.runSummaryGrid}>
-                {[
-                  { label: "最快一公里配速", value: fastestKm === null ? "--" : fmtPaceSec(fastestKm), unit: "/km", color: "#0284C7" },
-                  { label: "平均心率", value: ov.avg_hr ?? "--", unit: "bpm", color: "#18181B" },
-                  { label: "最大心率", value: ov.max_hr ?? "--", unit: "bpm", color: "#18181B" },
-                ].map((metric, index) => <View key={metric.label} style={[styles.runSummaryMetric, index > 0 && styles.runSummaryDivider]}>
-                  <Text style={[styles.runSummaryValue, { color: metric.color }]}>{metric.value}</Text>
-                  <Text style={styles.runSummaryUnit}>{metric.unit}</Text>
-                  <Text style={styles.runSummaryLabel}>{metric.label}</Text>
-                </View>)}
-              </View> : <View style={styles.subSummaryBar}>
-                <Text style={styles.subSummaryTxt}>
-                  {!strength &&
-                    (cycling
-                      ? `均速 ${speed(ov.avg_speed_kmh)} · 最高速度 ${speed(ov.max_speed_kmh)}`
-                      : `均配 ${ov.avg_pace || "--"} · 最佳配速 ${ov.max_pace || "--"}`)}
-                  {ov.avg_hr ? `${strength ? "" : " · "}均心 ${ov.avg_hr} (最高 ${ov.max_hr ?? "--"})` : ""}
-                  {ov.water_estimated_ml
-                    ? ` · 出汗约 ${ov.water_estimated_ml}ml`
-                    : ""}
-                </Text>
-              </View>}
+              {!strength ? (
+                <View style={styles.runSummaryGrid}>
+                  {[
+                    {
+                      label: cycling ? "最快一公里速度" : "最快一公里配速",
+                      value: cycling
+                        ? (fastestSpeed?.toFixed(1) ?? "--")
+                        : fastestKm === null
+                          ? "--"
+                          : fmtPaceSec(fastestKm),
+                      unit: cycling ? "km/h" : "/km",
+                      color: "#0284C7",
+                    },
+                    {
+                      label: "平均心率",
+                      value: ov.avg_hr ?? "--",
+                      unit: "bpm",
+                      color: "#18181B",
+                    },
+                    {
+                      label: "最大心率",
+                      value: ov.max_hr ?? "--",
+                      unit: "bpm",
+                      color: "#18181B",
+                    },
+                  ].map((metric, index) => (
+                    <View
+                      key={metric.label}
+                      style={[
+                        styles.runSummaryMetric,
+                        index > 0 && styles.runSummaryDivider,
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.runSummaryValue,
+                          { color: metric.color },
+                        ]}
+                      >
+                        {metric.value}
+                      </Text>
+                      <Text style={styles.runSummaryUnit}>{metric.unit}</Text>
+                      <Text style={styles.runSummaryLabel}>{metric.label}</Text>
+                    </View>
+                  ))}
+                </View>
+              ) : (
+                <View style={styles.subSummaryBar}>
+                  <Text style={styles.subSummaryTxt}>
+                    {!strength &&
+                      (cycling
+                        ? `均速 ${speed(ov.avg_speed_kmh)} · 最高速度 ${speed(ov.max_speed_kmh)}`
+                        : `均配 ${ov.avg_pace || "--"} · 最佳配速 ${ov.max_pace || "--"}`)}
+                    {ov.avg_hr
+                      ? `${strength ? "" : " · "}均心 ${ov.avg_hr} (最高 ${ov.max_hr ?? "--"})`
+                      : ""}
+                    {ov.water_estimated_ml
+                      ? ` · 出汗约 ${ov.water_estimated_ml}ml`
+                      : ""}
+                  </Text>
+                </View>
+              )}
             </View>
 
             {/* 3. Training Effect (Aerobic & Anaerobic) */}
@@ -539,7 +592,24 @@ export const WorkoutDetailModal: React.FC<Props> = ({
                 <Text>{rd.cycling_cadence} rpm</Text>
               </View>
             )}
-            {!strength && detail.splits && detail.splits.length > 0 && (
+            {cycling && (
+              <Text
+                style={{
+                  color: "#64748B",
+                  fontSize: 11,
+                  marginHorizontal: 16,
+                  marginBottom: 10,
+                }}
+              >
+                {detail.split_warning ||
+                  (detail.splits_source !== "fit-records"
+                    ? "每公里速度需要更新后端后重新读取原始 FIT 记录"
+                    : detail.split_time_basis === "timer"
+                      ? "原始 FIT 每公里分段 · 扣除计时暂停；采样不足的分段显示 --"
+                      : "原始 FIT 每公里分段 · 无暂停标记，使用经过时间；采样不足显示 --")}
+              </Text>
+            )}
+            {!strength && exactSplits.length > 0 && (
               <View style={styles.card}>
                 <View style={styles.cardTitleRow}>
                   <Ionicons name="timer-outline" size={17} color="#0284C7" />
@@ -934,10 +1004,25 @@ const styles = StyleSheet.create({
     color: "#71717A",
     marginTop: 3,
   },
-  runSummaryGrid: { flexDirection: "row", borderTopWidth: 1, borderTopColor: "#EDF0F3", marginTop: 16, paddingTop: 16 },
-  runSummaryMetric: { flex: 1, alignItems: "center", gap: 4, paddingHorizontal: 3 },
+  runSummaryGrid: {
+    flexDirection: "row",
+    borderTopWidth: 1,
+    borderTopColor: "#EDF0F3",
+    marginTop: 16,
+    paddingTop: 16,
+  },
+  runSummaryMetric: {
+    flex: 1,
+    alignItems: "center",
+    gap: 4,
+    paddingHorizontal: 3,
+  },
   runSummaryDivider: { borderLeftWidth: 1, borderLeftColor: "#EDF0F3" },
-  runSummaryValue: { fontSize: 21, fontWeight: "700", fontVariant: ["tabular-nums"] },
+  runSummaryValue: {
+    fontSize: 17,
+    fontWeight: "700",
+    fontVariant: ["tabular-nums"],
+  },
   runSummaryUnit: { fontSize: 10, color: "#94A3B8" },
   runSummaryLabel: { fontSize: 10, color: "#64748B", textAlign: "center" },
   subSummaryBar: {

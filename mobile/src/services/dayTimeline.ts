@@ -77,7 +77,7 @@ export function timelineBlocks(
       event.title,
       Date.parse(event.start),
       Date.parse(event.end),
-      "#249DBB",
+      event.planned ? "#8B5CF6" : "#249DBB",
       event.location,
     );
   }

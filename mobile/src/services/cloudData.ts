@@ -1,10 +1,9 @@
-import {
-  BIKE_ACCESSORIES_KEY,
-  parseBikeAccessories,
-} from "./bikeAccessories";
+import { RUNNING_PLAN_KEY, parseRunningPlan } from "./runningPlan";
+import { BIKE_ACCESSORIES_KEY, parseBikeAccessories } from "./bikeAccessories";
 import { CIGARETTES_KEY, parseCigarettes } from "./cigarettes";
 import { parseGearPrices, GEAR_PRICES_KEY } from "./gearPricing";
 export const DURABLE_KEYS = [
+  RUNNING_PLAN_KEY,
   GEAR_PRICES_KEY,
   BIKE_ACCESSORIES_KEY,
   CIGARETTES_KEY,
@@ -214,6 +213,8 @@ export function parseSnapshot(raw: string): Snapshot {
           )
         )
           throw new Error("营养目标或饮水数据格式错误");
+      } else if (parent === RUNNING_PLAN_KEY) {
+        parseRunningPlan(row.value);
       } else if (parent === CIGARETTES_KEY) {
         parseCigarettes(row.value);
       } else if (parent === BIKE_ACCESSORIES_KEY) {

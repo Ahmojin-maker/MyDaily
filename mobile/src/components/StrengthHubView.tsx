@@ -24,8 +24,11 @@ export function StrengthHubView({
   refreshVersion?: number;
 }) {
   const [data, setData] = useState<GarminStrengthHubData | null>(null);
-  const [showRecords, setShowRecords] = useState(false);
-  const [month, setMonth] = useState<string | null>(null);
+
+  const [month, setMonth] = useState(() => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+  });
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(true);
   useEffect(() => {
@@ -53,13 +56,13 @@ export function StrengthHubView({
       live = false;
     };
   }, [refreshVersion]);
-  const active = data?.months.find((m) => m.month === month) || data?.months[0];
+  const active = data?.months.find((m) => m.month === month);
   return (
     <View style={{ gap: 12 }}>
       <View style={s.hero}>
         <View style={s.row}>
           <Ionicons name="barbell" size={24} color="#34D399" />
-          <Text style={s.heroTitle}>佳明力量训练</Text>
+          <Text style={s.heroTitle}>健身</Text>
         </View>
         {loading && <ActivityIndicator color="#34D399" />}
         <View style={s.row}>
@@ -74,27 +77,19 @@ export function StrengthHubView({
             </View>
           ))}
         </View>
-        <Text style={s.heroLabel}>
-          本周健身 {data?.week_count ?? 0} 次 · {data?.week_duration || "0分钟"}
-        </Text>
       </View>
       {!!message && <Text style={s.hint}>{message}</Text>}
-      {data && active && (
+      {data && (
         <StrengthOverview
           data={data}
-          month={active.month}
+          month={month}
           onSelectMonth={(m) => {
             setMonth(m);
-            setShowRecords((v) => !v);
           }}
         />
       )}
       <View style={s.card}>
-        <Pressable onPress={() => setShowRecords((v) => !v)}>
-          <Text style={s.title}>
-            {showRecords ? "收起训练记录 ‹" : "展开每月训练记录 ›"}
-          </Text>
-        </Pressable>
+        <Text style={s.title}>{month} 训练记录</Text>
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
@@ -105,7 +100,6 @@ export function StrengthHubView({
               key={m.month}
               onPress={() => {
                 setMonth(m.month);
-                setShowRecords(true);
               }}
               accessibilityRole="button"
               accessibilityState={{ selected: active?.month === m.month }}
@@ -126,8 +120,12 @@ export function StrengthHubView({
         {!loading && !active?.workouts.length && (
           <Text style={s.hint}>该月暂无佳明力量训练记录</Text>
         )}
-        {showRecords &&
-          active?.workouts.map((w) => (
+        <ScrollView
+          nestedScrollEnabled
+          style={{ maxHeight: 340 }}
+          showsVerticalScrollIndicator
+        >
+          {active?.workouts.map((w) => (
             <Pressable
               key={w.id}
               style={s.workout}
@@ -154,6 +152,7 @@ export function StrengthHubView({
               <Ionicons name="chevron-forward" size={16} color="#94A3B8" />
             </Pressable>
           ))}
+        </ScrollView>
       </View>
       {data && <MuscleDistribution data={data} />}
       {data && <StrengthRecords data={data} onOpen={onOpenWorkoutDetail} />}

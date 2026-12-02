@@ -311,6 +311,9 @@ export interface GarminWorkoutDetail {
     } | null;
     coordinates: { latitude: number; longitude: number }[];
   };
+  splits_source?: string;
+  split_warning?: string | null;
+  split_time_basis?: string | null;
   splits: GarminWorkoutSplit[];
   hr_zones: GarminHrZone[];
   strength_sets: GarminStrengthSet[];
@@ -474,4 +477,4 @@ export interface ActivityCalendarWorkout extends GarminWorkoutItem {
   location?: string;
 }
 export interface ActivityCalendarData { month:string; workouts: ActivityCalendarWorkout[]; }
-export interface CalendarEvent { id:string; title:string; start:string; end:string; location:string; allDay?:boolean; }
+export interface CalendarEvent { id:string; title:string; start:string; end:string; location:string; allDay?:boolean; planned?:boolean; }

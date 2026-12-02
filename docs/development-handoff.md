@@ -89,3 +89,9 @@ WorkoutDetail 的 strength_summary 复用 enrich_strength，仅对当前 activit
 ## v1.28.0：跑鞋成本排版、自行车价格与配件管理（2026-12-02）
 
 跑鞋与自行车共用 `mydaily.gearPrices.v1` 存储购买价格（人民币整数分），卡片展示改为“每公里成本”使用主高亮字置于开头、后面紧跟小字购买价格。自行车新增 `mydaily.bikeAccessories.v1` 按佳明自行车 UUID 存储配件与更换记录（区分 `replacement` 配件更换与 `accessory` 随车配件，含名称、花费、日期与备注），纳入 `cloudData` 严格校验与普通 JSON 手动备份，清理佳明缓存不删除。功能版推送 `main` 同步触发未签名 Release IPA 构建（`macos-26-intel`），保持原 `com.ahmojin.mydaily`。
+
+## v1.29.0：本机跑步计划与待办整理（2026-12-02）
+
+详见 [本机跑步计划](running-plan.md)。本机计划纳入普通JSON备份，使用现有同步存储的版本记录，但不启用云同步。骑行原始FIT细采样分段替代整圈均值，详情缓存v6。健身双卡与月度内部滚动、香烟成功扣减反馈、装备价格同行与独立警告、跑骑摘要统一同步完成。
+
+本版开发来源 Codex / GPT-6 / 推理强度未提供，来源为当前会话系统身份；不沿用历史模型。发布统一先Expo，只有用户明确“可以构建IPA”才手动运行构建，本版不构建IPA；此规则优先于上文旧版自动构建说明。

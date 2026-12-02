@@ -505,7 +505,7 @@ def running_records(client: Garmin, sport: str = "running") -> list[dict[str, st
 def fetch_workout_detail(client: Garmin, activity_id: str) -> dict[str, Any]:
     """Fetch full deep-dive workout analytics (GPS route, splits, HR/Pace/Elevation curves, Running Dynamics)."""
     ACT_FULL_CACHE_DIR.mkdir(parents=True, exist_ok=True)
-    cache_file = ACT_FULL_CACHE_DIR / f"v5-{activity_id}.json"
+    cache_file = ACT_FULL_CACHE_DIR / f"v6-{activity_id}.json"
     if cache_file.exists():
         try:
             return json.loads(cache_file.read_text(encoding="utf-8"))
@@ -682,6 +682,17 @@ def fetch_workout_detail(client: Garmin, activity_id: str) -> dict[str, Any]:
         for pos in (0, n // 4, n // 2, (3 * n) // 4, n - 1):
             x_ticks.append(time_labels[min(n - 1, pos)])
 
+    split_source, split_warning, split_time_basis = "laps", None, None
+    if "cycl" in type_key or "bik" in type_key:
+        from cycling_splits import fetch_cycling_splits
+        try:
+            parsed_splits, split_time_basis = fetch_cycling_splits(client, activity_id, summary.get("distance"))
+            split_source = "fit-records"
+        except Exception:
+            parsed_splits = []
+            split_source = "unavailable"
+            split_warning = "暂时无法读取原始 FIT 距离与时间采样，未使用整圈均值估算每公里速度，请稍后重试。"
+
     detail_payload = {
         "id": str(activity_id),
         "name": act_raw.get("activityName") or "运动详情",
@@ -737,6 +748,9 @@ def fetch_workout_detail(client: Garmin, activity_id: str) -> dict[str, Any]:
             "coordinates": route_coords,
         },
         "splits": parsed_splits,
+        "splits_source": split_source,
+        "split_warning": split_warning,
+        "split_time_basis": split_time_basis,
         "hr_zones": enrich.get("hr_zones") or [],
         "strength_sets": enrich.get("strength_sets") or [],
         "charts": {
@@ -754,7 +768,7 @@ def fetch_workout_detail(client: Garmin, activity_id: str) -> dict[str, Any]:
         enrich_strength(client, [training], _translate_exercise_name)
         detail_payload["strength_summary"] = training
 
-    if detail_payload.get("strength_summary", {}).get("sets_available") is False:
+    if split_warning or detail_payload.get("strength_summary", {}).get("sets_available") is False:
         return detail_payload
 
     try:

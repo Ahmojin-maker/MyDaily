@@ -298,38 +298,42 @@ export function GearCard({
 
   function confirmDeleteAccessory() {
     if (!accessoryGear || !editingAccessoryId || savingAccessory) return;
-    Alert.alert("删除配件记录", `确定要删除「${accessoryName || "这条记录"}」吗？`, [
-      { text: "取消", style: "cancel" },
-      {
-        text: "删除",
-        style: "destructive",
-        onPress: () => {
-          void (async () => {
-            setSavingAccessory(true);
-            try {
-              const latest = parseBikeAccessories(
-                await AsyncStorage.getItem(BIKE_ACCESSORIES_KEY),
-              );
-              const next = removeBikeAccessory(
-                latest,
-                accessoryGear.uuid,
-                editingAccessoryId,
-              );
-              await AsyncStorage.setItem(
-                BIKE_ACCESSORIES_KEY,
-                JSON.stringify(next),
-              );
-              setAccessories(next);
-              setAccessoryGear(null);
-            } catch {
-              Alert.alert("删除失败", "请稍后重试。");
-            } finally {
-              setSavingAccessory(false);
-            }
-          })();
+    Alert.alert(
+      "删除配件记录",
+      `确定要删除「${accessoryName || "这条记录"}」吗？`,
+      [
+        { text: "取消", style: "cancel" },
+        {
+          text: "删除",
+          style: "destructive",
+          onPress: () => {
+            void (async () => {
+              setSavingAccessory(true);
+              try {
+                const latest = parseBikeAccessories(
+                  await AsyncStorage.getItem(BIKE_ACCESSORIES_KEY),
+                );
+                const next = removeBikeAccessory(
+                  latest,
+                  accessoryGear.uuid,
+                  editingAccessoryId,
+                );
+                await AsyncStorage.setItem(
+                  BIKE_ACCESSORIES_KEY,
+                  JSON.stringify(next),
+                );
+                setAccessories(next);
+                setAccessoryGear(null);
+              } catch {
+                Alert.alert("删除失败", "请稍后重试。");
+              } finally {
+                setSavingAccessory(false);
+              }
+            })();
+          },
         },
-      },
-    ]);
+      ],
+    );
   }
 
   const ordered = orderedGear(
@@ -588,17 +592,20 @@ export function GearCard({
                       </Text>
                     </>
                   )}
+                  <Text style={styles.priceMeta}>
+                    已陪伴 {g.activities_count} 次
+                  </Text>
                 </View>
                 <Ionicons name="create-outline" size={17} color="#0369A1" />
               </Pressable>
-              <Text style={styles.footnote}>
-                已陪伴你完成 {g.activities_count} 次训练
-                {nearLimit
-                  ? cycling
-                    ? " · 装备里程已达 80%，留意保养与零件磨损"
-                    : " · 里程已超 80%，留意中底缓震衰减保护膝盖"
-                  : ""}
-              </Text>
+              {nearLimit && (
+                <Text style={[styles.footnote, { color: "#B45309" }]}>
+                  {cycling
+                    ? "装备里程已达 80%，留意保养与零件磨损"
+                    : "里程已超 80%，留意中底缓震衰减保护膝盖"}
+                </Text>
+              )}
+
               {cycling ? (
                 <View style={styles.accessoryBox}>
                   <View style={styles.accessoryHeader}>
@@ -825,10 +832,7 @@ export function GearCard({
                   key={opt.key}
                   disabled={savingAccessory}
                   onPress={() => setAccessoryCategory(opt.key)}
-                  style={[
-                    styles.segmentBtn,
-                    active && styles.segmentBtnActive,
-                  ]}
+                  style={[styles.segmentBtn, active && styles.segmentBtnActive]}
                   accessibilityRole="button"
                 >
                   <Text

@@ -51,7 +51,9 @@ class MetricsTests(unittest.TestCase):
             d=g.fetch_workout_detail(Client(),'1')
         self.assertEqual(d['overview']['avg_speed_kmh'],30)
         self.assertEqual(d['overview']['max_speed_kmh'],54)
-        self.assertEqual(d['splits'][0]['cycling_cadence'],85)
+        self.assertEqual(d['splits'], [])
+        self.assertEqual(d['splits_source'], 'unavailable')
+        self.assertTrue(d['split_warning'])
         self.assertEqual(d['running_dynamics']['cycling_cadence'],82)
         self.assertEqual(d['charts']['speed_kmh'],[43.2,0,7.2])
 

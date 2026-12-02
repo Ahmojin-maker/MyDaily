@@ -30,7 +30,7 @@ export function StrengthOverview({
   onSelectMonth: (month: string) => void;
 }) {
   const [width, setWidth] = useState(0);
-  const selected = data.months.find((m) => m.month === month) || data.months[0];
+  const selected = data.months.find((m) => m.month === month);
   const [year, num] = month.split("-").map(Number);
   const days = new Date(year, num, 0).getDate();
   const offset = (new Date(year, num - 1, 1).getDay() + 6) % 7;
@@ -52,74 +52,90 @@ export function StrengthOverview({
   const maxMinutes = Math.max(1, ...week.map((d) => d.minutes));
   const size = Math.max(0, Math.floor((width - 18) / 7));
   return (
-    <View style={s.card}>
-      <Text style={s.title}>本周锻炼时长</Text>
-      <View
-        style={{
-          flexDirection: "row",
-          height: 100,
-          gap: 8,
-          alignItems: "flex-end",
-        }}
-      >
-        {week.map((d, i) => (
-          <View key={d.date} style={{ flex: 1, alignItems: "center", gap: 4 }}>
-            <Text style={s.hint}>{Math.round(d.minutes)}</Text>
+    <View style={{ flexDirection: "row", gap: 10 }}>
+      <View style={[s.card, { flex: 1, padding: 12 }]}>
+        <Text style={{ fontSize: 14, fontWeight: "700" }}>本周锻炼时长</Text>
+        <Text style={{ fontSize: 11, color: "#71717A" }}>
+          本周健身 {data.week_count} 次 · {data.week_duration}
+        </Text>
+        <View
+          style={{
+            flexDirection: "row",
+            height: 100,
+            gap: 3,
+            alignItems: "flex-end",
+          }}
+        >
+          {week.map((d, i) => (
             <View
-              style={{
-                height: Math.max(2, (d.minutes / maxMinutes) * 58),
-                width: "75%",
-                backgroundColor: "#38BDF8",
-                borderRadius: 3,
-              }}
-            />
-            <Text style={s.hint}>{"一二三四五六日"[i]}</Text>
-          </View>
-        ))}
-      </View>
-      <Pressable
-        onPress={() => onSelectMonth(month)}
-        accessibilityRole="button"
-      >
-        <Text style={s.title}>{month} 回顾 ›</Text>
-      </Pressable>
-      <View
-        onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
-        style={{ flexDirection: "row", flexWrap: "wrap", gap: 3 }}
-      >
-        {size > 0 &&
-          Array.from({ length: offset + days }, (_, i) => {
-            const day = i - offset + 1;
-            const d = daily[day];
-            return (
-              <Pressable
-                disabled={day < 1}
-                onPress={() => onSelectMonth(month)}
-                key={i}
-                accessibilityLabel={
-                  day < 1
-                    ? ""
-                    : `${month}-${day}，训练容量${d?.volume || 0}公斤次`
-                }
+              key={d.date}
+              style={{ flex: 1, alignItems: "center", gap: 4 }}
+            >
+              <Text style={{ fontSize: 9, color: "#71717A" }}>
+                {Math.round(d.minutes)}
+              </Text>
+              <View
                 style={{
-                  width: size,
-                  height: size,
-                  borderRadius: 5,
-                  backgroundColor:
-                    day < 1 ? "transparent" : tint(d?.volume || 0, peak),
-                  justifyContent: "center",
-                  alignItems: "center",
-                  borderWidth: d?.count ? 1 : 0,
-                  borderColor: "#7DB9DD",
+                  height: Math.max(2, (d.minutes / maxMinutes) * 58),
+                  width: "75%",
+                  backgroundColor: "#38BDF8",
+                  borderRadius: 3,
                 }}
-              >
-                <Text style={{ fontSize: 11, color: "#234355" }}>
-                  {day > 0 ? day : ""}
-                </Text>
-                {!!d?.missing && <Text style={{ fontSize: 9 }}>?</Text>}
-              </Pressable>
-            );
-          })}
+              />
+              <Text style={{ fontSize: 9, color: "#71717A" }}>
+                {"一二三四五六日"[i]}
+              </Text>
+            </View>
+          ))}
+        </View>
+      </View>
+      <View style={[s.card, { flex: 1, padding: 12 }]}>
+        <Pressable
+          onPress={() => onSelectMonth(month)}
+          accessibilityRole="button"
+        >
+          <Text style={{ fontSize: 14, fontWeight: "700" }}>
+            {num}月回顾 · {selected?.count ?? 0}次
+          </Text>
+        </Pressable>
+        <View
+          onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
+          style={{ flexDirection: "row", flexWrap: "wrap", gap: 3 }}
+        >
+          {size > 0 &&
+            Array.from({ length: offset + days }, (_, i) => {
+              const day = i - offset + 1;
+              const d = daily[day];
+              return (
+                <Pressable
+                  disabled={day < 1}
+                  onPress={() => onSelectMonth(month)}
+                  key={i}
+                  accessibilityLabel={
+                    day < 1
+                      ? ""
+                      : `${month}-${day}，训练容量${d?.volume || 0}公斤次`
+                  }
+                  style={{
+                    width: size,
+                    height: size,
+                    borderRadius: 5,
+                    backgroundColor:
+                      day < 1 ? "transparent" : tint(d?.volume || 0, peak),
+                    justifyContent: "center",
+                    alignItems: "center",
+                    borderWidth: d?.count ? 1 : 0,
+                    borderColor: "#7DB9DD",
+                  }}
+                >
+                  <Text style={{ fontSize: 8, color: "#234355" }}>
+                    {day > 0 ? day : ""}
+                  </Text>
+                  {!!d?.missing && <Text style={{ fontSize: 9 }}>?</Text>}
+                </Pressable>
+              );
+            })}
+        </View>
       </View>
     </View>
   );
@@ -172,10 +188,16 @@ export function MuscleDistribution({ data }: { data: GarminStrengthHubData }) {
     for (const [key, value] of Object.entries(w.region_volumes || {}))
       regionVolumes[key] = (regionVolumes[key] || 0) + value;
   }
-  const hasVolumes = workouts.some((w) => w.sets_available !== false && w.muscle_volumes != null);
-  const incompleteVolumes = workouts.some((w) => w.sets_available === false || w.muscle_volumes == null);
+  const hasVolumes = workouts.some(
+    (w) => w.sets_available !== false && w.muscle_volumes != null,
+  );
+  const incompleteVolumes = workouts.some(
+    (w) => w.sets_available === false || w.muscle_volumes == null,
+  );
   const volumeText = (value: number) =>
-    hasVolumes ? `${fmt(value)}${incompleteVolumes ? "+" : ""} kg·次` : "容量待同步";
+    hasVolumes
+      ? `${fmt(value)}${incompleteVolumes ? "+" : ""} kg·次`
+      : "容量待同步";
   const peak = Math.max(1, ...Object.values(counts));
   return (
     <View style={s.card}>
