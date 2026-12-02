@@ -8,6 +8,8 @@ export const DURABLE_KEYS = [
   "mydaily_api_token_v1",
   "mydaily.mealDiary.v1",
   "mydaily.nutritionPreferences.v1",
+  "mydaily.strengthDisplay.muscles",
+  "mydaily.strengthDisplay.records",
   "mydaily_subscriptions_v1",
 ] as const;
 export type SyncRecord = {
@@ -169,6 +171,14 @@ export function parseSnapshot(raw: string): Snapshot {
           (!item.food || !Number.isFinite(item.grams))
         )
           throw new Error("饮食记录格式不支持");
+      } else if (parent.startsWith("mydaily.strengthDisplay.")) {
+        const p = JSON.parse(row.value);
+        if (
+          typeof p?.expanded !== "boolean" ||
+          !Array.isArray(p.pinned) ||
+          p.pinned.some((id: unknown) => typeof id !== "string")
+        )
+          throw new Error("健身显示设置格式错误");
       } else if (parent === "mydaily.nutritionPreferences.v1") {
         const prefs = JSON.parse(row.value);
         if (

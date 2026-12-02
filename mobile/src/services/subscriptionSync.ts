@@ -50,6 +50,7 @@ export const CATEGORY_META: Record<
     color: "#DB2777",
     bg: "#FCE7F3",
   },
+  game: {label:"游戏",icon:"game-controller",color:"#7C3AED",bg:"#EDE9FE"},
   fitness: {
     label: "运动健康",
     icon: "barbell",

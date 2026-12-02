@@ -78,7 +78,7 @@ export function ActivityCalendarPage({
   useEffect(() => {
     if (!visible) return;
     let live = true;
-    fetchActivityCalendar(month, retry > 0)
+    fetchActivityCalendar(month, retry > 0,saved=>{if(live)setResult({key:queryKey,workouts:saved.workouts,hint:'展示本机缓存，正在后台更新'});})
       .then((data) => {
         if (live)
           setResult({

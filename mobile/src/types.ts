@@ -321,6 +321,7 @@ export type SubscriptionCategory =
   | 'learning'
   | 'social'
   | 'music_video'
+  | 'game'
   | 'fitness'
   | 'other';
 

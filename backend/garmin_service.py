@@ -6,6 +6,8 @@ import math
 import os
 import re
 import time
+from functools import wraps
+from threading import RLock
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, date, timezone, timedelta
 from pathlib import Path
@@ -25,6 +27,32 @@ TOKEN_DIR = BASE_DIR / ".garmin_tokens"
 ACT_DETAIL_CACHE_DIR = BASE_DIR / "data" / "activity_detail_cache"
 ACT_FULL_CACHE_DIR = BASE_DIR / "data" / "activity_full_cache"
 ALL_ACTS_CACHE_FILE = BASE_DIR / "data" / "all_activities_cache.json"
+
+ACTIVITY_CACHE_LOCK = RLock()
+
+def serialized_cache(function):
+    @wraps(function)
+    def wrapped(*args, **kwargs):
+        with ACTIVITY_CACHE_LOCK:
+            return function(*args, **kwargs)
+    return wrapped
+
+@serialized_cache
+def clear_activity_caches() -> int:
+    # Strictly scoped, derived data only. Never touch tokens, credentials or user diaries.
+    folders = [ACT_DETAIL_CACHE_DIR, ACT_FULL_CACHE_DIR,
+               BASE_DIR / "data" / "strength_analytics", BASE_DIR / "data" / "run_routes",
+               BASE_DIR / "data" / "garmin_cache", BASE_DIR / "data" / "brief_cache"]
+    count = 0
+    for folder in folders:
+        if folder.exists():
+            for path in folder.glob("*.json"):
+                path.unlink(missing_ok=True)
+                count += 1
+    if ALL_ACTS_CACHE_FILE.exists():
+        ALL_ACTS_CACHE_FILE.unlink()
+        count += 1
+    return count
 
 CN_TZ = timezone(timedelta(hours=8))
 
@@ -410,6 +438,7 @@ def _te_score_desc_cn(score: float | None, is_anaerobic: bool = False) -> str:
     return "过度负荷"
 
 
+@serialized_cache
 def fetch_run_route(client: Garmin, activity_id: int) -> list[dict[str, float]]:
     from tempfile import NamedTemporaryFile
     folder = BASE_DIR / "data" / "run_routes"
@@ -472,6 +501,7 @@ def running_records(client: Garmin, sport: str = "running") -> list[dict[str, st
     return records
 
 
+@serialized_cache
 def fetch_workout_detail(client: Garmin, activity_id: str) -> dict[str, Any]:
     """Fetch full deep-dive workout analytics (GPS route, splits, HR/Pace/Elevation curves, Running Dynamics)."""
     ACT_FULL_CACHE_DIR.mkdir(parents=True, exist_ok=True)
@@ -716,6 +746,7 @@ def fetch_workout_detail(client: Garmin, activity_id: str) -> dict[str, Any]:
     return detail_payload
 
 
+@serialized_cache
 def fetch_daily_health(client: Garmin, target_date: str | None = None) -> dict[str, Any]:
     """Fetch and normalize comprehensive Garmin health, workout, and recovery data."""
     if not target_date:
@@ -1185,7 +1216,9 @@ def _sync_all_activities_cached(client: Garmin, force_refresh: bool = False) -> 
         page_size = 100
         while offset < 4000:
             batch, err = _safe_call("all_activities_init", client.get_activities, offset, page_size)
-            if err or not isinstance(batch, list) or not batch:
+            if err or not isinstance(batch, list):
+                raise RuntimeError("佳明运动记录读取失败，请稍后重试")
+            if not batch:
                 break
             for raw in batch:
                 if isinstance(raw, dict) and raw.get("activityId"):
@@ -1199,7 +1232,9 @@ def _sync_all_activities_cached(client: Garmin, force_refresh: bool = False) -> 
         page_size = 50
         while offset < 500:
             batch, err = _safe_call("all_activities_inc", client.get_activities, offset, page_size)
-            if err or not isinstance(batch, list) or not batch:
+            if err or not isinstance(batch, list):
+                raise RuntimeError("佳明运动记录读取失败，请稍后重试")
+            if not batch:
                 break
             new_in_page = 0
             for raw in batch:
@@ -1356,6 +1391,7 @@ def _matches_sport(type_key: str, sport: str) -> bool:
     return "run" in type_key
 
 
+@serialized_cache
 def fetch_running_hub(client: Garmin, force_refresh: bool = False, sport: str = "running") -> dict[str, Any]:
     """Aggregate lifetime, weekly, monthly running stats and unlocked city footprint diary."""
     all_acts = _sync_all_activities_cached(client, force_refresh=force_refresh)
@@ -1629,6 +1665,7 @@ def fetch_running_hub(client: Garmin, force_refresh: bool = False, sport: str = 
     }
 
 
+@serialized_cache
 def fetch_strength_hub(client: Garmin, force_refresh: bool = False) -> dict[str, Any]:
     activities = _sync_all_activities_cached(client, force_refresh=force_refresh)
     today = datetime.now(CN_TZ).date()
@@ -1672,6 +1709,7 @@ def fetch_strength_hub(client: Garmin, force_refresh: bool = False) -> dict[str,
             "months":result}
 
 
+@serialized_cache
 def fetch_activity_calendar(client: Garmin, month: str, refresh: bool = False) -> dict[str, Any]:
     datetime.strptime(month, "%Y-%m")
     activities = _sync_all_activities_cached(client, force_refresh=refresh)

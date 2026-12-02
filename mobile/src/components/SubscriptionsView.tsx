@@ -119,6 +119,7 @@ const ALL_CATEGORIES: SubscriptionCategory[] = [
   "learning",
   "social",
   "music_video",
+  "game",
   "fitness",
   "other",
 ];

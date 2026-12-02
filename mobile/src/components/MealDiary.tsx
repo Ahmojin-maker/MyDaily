@@ -75,6 +75,7 @@ export function MealDiary({
   const [retry, setRetry] = useState(0);
   const [day, setDay] = useState(date);
   const [meal, setMeal] = useState(meals[0]);
+  const [choosing, setChoosing] = useState(false);
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState(false);
   const [food, setFood] = useState<Food | null>(null);
@@ -266,6 +267,7 @@ export function MealDiary({
         onWeight={onWeight}
         onMeal={(m) => {
           setMeal(m);
+          setChoosing(false);
           setEditing(false);
           setFood(null);
           setQuery("");
@@ -273,234 +275,254 @@ export function MealDiary({
           setOpen(true);
         }}
       />
-      <View style={s.card}>
-        <View style={s.row}>
-          <Text style={s.title}>饮食记录</Text>
-          <Text style={s.sub}>{day}</Text>
-        </View>
-        <View style={s.row}>
-          <Button title="‹ 前一天" onPress={() => shiftDay(-1)} />
-          <Button title="后一天 ›" onPress={() => shiftDay(1)} />
-        </View>
-        <View style={s.wrap}>
-          {meals.map((m) => (
-            <Button
-              key={m}
-              title={m}
-              active={meal === m}
-              onPress={() => setMeal(m)}
-            />
-          ))}
-        </View>
-        <View style={s.row}>
-          <Text style={s.heading}>
-            {meal} · {fmt(mealEntries.reduce((n, e) => n + energy(e), 0))} kcal
-          </Text>
-          <Button
-            title="＋ 记食物"
-            disabled={!data}
-            onPress={() => {
-              setEditing(false);
-              setFood(null);
-              setQuery("");
-              setGrams("100");
-              setOpen(true);
-            }}
-          />
-        </View>
-        {readError ? (
-          <Button
-            title="读取失败，点此重试"
-            onPress={() => setRetry((v) => v + 1)}
-          />
-        ) : (
-          !mealEntries.length && (
-            <Text style={s.sub}>
-              {data ? "本餐还没有食物记录" : "正在读取记录…"}
+      <KeyboardAwareSheet
+        visible={open}
+        onClose={close}
+        header={
+          <View style={s.row}>
+            <Text style={s.title}>
+              {editing
+                ? "添加食物营养"
+                : meal + (choosing ? " · 记食物" : " · 饮食记录")}
             </Text>
-          )
-        )}
-        {mealEntries.map((e) => (
-          <View key={e.id} style={s.row}>
-            <Text style={{ flex: 1 }}>
-              {e.food.name} · {e.grams} g · {fmt(energy(e))} kcal
-              {e.sync && (
-                <Text style={s.sub}>
-                  {"\n"}
-                  {e.sync === "synced"
-                    ? "已同步训记"
-                    : e.sync === "failed"
-                      ? "同步失败"
-                      : "等待同步训记"}
-                  {e.error ? " · " + e.error : ""}
-                </Text>
-              )}
-            </Text>
-            {e.sync === "failed" && (
-              <Button title="重试" onPress={() => retrySync(e)} />
-            )}
-            <Button
-              disabled={e.sync === "pending"}
-              title="移除"
-              onPress={() =>
-                Alert.alert(
-                  "从 MyDaily 移除？",
-                  e.sync ? e.food.name + "（仅移除本地记录）" : e.food.name,
-                  [
-                    { text: "取消" },
-                    {
-                      text: "移除",
-                      onPress: () =>
-                        void updateEntries((items) =>
-                          items.filter((x) => x.id !== e.id),
-                        ),
-                    },
-                  ],
-                )
-              }
-            />
+            <Button title="关闭" onPress={close} />
           </View>
-        ))}
-        <KeyboardAwareSheet
-          visible={open}
-          onClose={close}
-          header={
-            <View style={s.row}>
-              <Text style={s.title}>
-                {editing ? "添加食物营养" : meal + " · 记食物"}
-              </Text>
-              <Button title="关闭" onPress={close} />
-            </View>
-          }
-        >
-          <View style={s.form}>
-            {editing ? (
-              <>
-                <Text style={s.heading}>核对每 100 g 营养成分</Text>
-                {(["name", ...nutrients] as const).map((k) => (
-                  <View key={k}>
-                    <Text style={s.sub}>
-                      {k === "name" ? "食物名称" : labels[k]}
-                    </Text>
-                    <TextInput
-                      style={s.input}
-                      value={draft[k]}
-                      onChangeText={(v) =>
-                        setDraft((old) => ({ ...old, [k]: v }))
-                      }
-                      keyboardType={k === "name" ? "default" : "decimal-pad"}
-                    />
-                  </View>
+        }
+      >
+        {!choosing ? (
+          <>
+            <View style={s.card}>
+              <View style={s.row}>
+                <Text style={s.title}>饮食记录</Text>
+                <Text style={s.sub}>{day}</Text>
+              </View>
+              <View style={s.row}>
+                <Button title="‹ 前一天" onPress={() => shiftDay(-1)} />
+                <Button title="后一天 ›" onPress={() => shiftDay(1)} />
+              </View>
+              <View style={s.wrap}>
+                {meals.map((m) => (
+                  <Button
+                    key={m}
+                    title={m}
+                    active={meal === m}
+                    onPress={() => setMeal(m)}
+                  />
                 ))}
-                <Button title="保存食物并选择份量" active onPress={addFood} />
-                <Button title="返回选择" onPress={() => setEditing(false)} />
-              </>
-            ) : (
-              <>
-                <TextInput
-                  placeholder="搜索食物名称"
-                  value={query}
-                  onChangeText={setQuery}
-                  style={s.input}
-                />
+              </View>
+              <View style={s.row}>
+                <Text style={s.heading}>
+                  {meal} · {fmt(mealEntries.reduce((n, e) => n + energy(e), 0))}{" "}
+                  kcal
+                </Text>
                 <Button
-                  title={searchBusy ? "正在查询训记…" : "查询训记食物库"}
-                  disabled={!query.trim() || searchBusy}
-                  onPress={lookupFood}
+                  title="＋ 记食物"
+                  disabled={!data}
+                  onPress={() => {
+                    setChoosing(true);
+                    setEditing(false);
+                    setFood(null);
+                    setQuery("");
+                    setGrams("100");
+                    setOpen(true);
+                  }}
                 />
-                {lookup?.term === query.trim() &&
-                  lookup.foods.map((f) => (
-                    <Button
-                      key={f.id}
-                      title={f.name + " · " + f.kcal + " kcal/100g"}
-                      active={food?.id === f.id}
-                      onPress={() => setFood(f)}
-                    />
-                  ))}
-                <ScrollView
-                  horizontal
-                  keyboardShouldPersistTaps="handled"
-                  contentContainerStyle={s.strip}
-                >
-                  {matches.map((f) => (
-                    <Button
-                      key={f.id}
-                      title={f.name}
-                      active={food?.id === f.id}
-                      onPress={() => setFood(f)}
-                    />
-                  ))}
-                </ScrollView>
-                {!matches.length &&
-                  !(lookup?.term === query.trim() && lookup.foods.length) && (
-                    <Text style={s.sub}>
-                      没有匹配的食物，可手动添加或扫描包装。
-                    </Text>
+              </View>
+              {readError ? (
+                <Button
+                  title="读取失败，点此重试"
+                  onPress={() => setRetry((v) => v + 1)}
+                />
+              ) : (
+                !mealEntries.length && (
+                  <Text style={s.sub}>
+                    {data ? "本餐还没有食物记录" : "正在读取记录…"}
+                  </Text>
+                )
+              )}
+              {mealEntries.map((e) => (
+                <View key={e.id} style={s.row}>
+                  <Text style={{ flex: 1 }}>
+                    {e.food.name} · {e.grams} g · {fmt(energy(e))} kcal
+                    {e.sync && (
+                      <Text style={s.sub}>
+                        {"\n"}
+                        {e.sync === "synced"
+                          ? "已同步训记"
+                          : e.sync === "failed"
+                            ? "同步失败"
+                            : "等待同步训记"}
+                        {e.error ? " · " + e.error : ""}
+                      </Text>
+                    )}
+                  </Text>
+                  {e.sync === "failed" && (
+                    <Button title="重试" onPress={() => retrySync(e)} />
                   )}
-                {food && (
-                  <>
-                    <Text style={s.heading}>{food.name} · 每 100 g</Text>
-                    <Text style={s.sub}>
-                      {food.kcal} kcal · 蛋白质 {food.protein} g · 碳水{" "}
-                      {food.carb} g · 脂肪 {food.fat} g
-                    </Text>
-                    <Text>食用重量（克）</Text>
-                    <TextInput
-                      style={s.input}
-                      keyboardType="decimal-pad"
-                      value={grams}
-                      onChangeText={setGrams}
-                    />
-                    <Text style={s.sub}>
-                      {day} · {meal} · {food.name} · {grams || 0} g
-                    </Text>
-                    <Button
-                      active
-                      title={
-                        "保存并同步训记 · " +
-                        meal +
-                        " · " +
-                        fmt((food.kcal * (Number(grams) || 0)) / 100) +
-                        " kcal"
-                      }
-                      onPress={addEntry}
-                    />
-                  </>
-                )}
-                <View style={s.wrap}>
                   <Button
-                    title="手动添加"
-                    disabled={scanning}
-                    onPress={() => {
-                      setDraft({ ...blank, name: query });
-                      setEditing(true);
-                    }}
-                  />
-                  <Button
-                    title="拍营养表"
-                    disabled={scanning}
-                    onPress={() => scan(true)}
-                  />
-                  <Button
-                    title="从相册识别"
-                    disabled={scanning}
-                    onPress={() => scan(false)}
+                    disabled={e.sync === "pending"}
+                    title="移除"
+                    onPress={() =>
+                      Alert.alert(
+                        "从 MyDaily 移除？",
+                        e.sync
+                          ? e.food.name + "（仅移除本地记录）"
+                          : e.food.name,
+                        [
+                          { text: "取消" },
+                          {
+                            text: "移除",
+                            onPress: () =>
+                              void updateEntries((items) =>
+                                items.filter((x) => x.id !== e.id),
+                              ),
+                          },
+                        ],
+                      )
+                    }
                   />
                 </View>
-                <Text style={s.sub}>
-                  {scanning
-                    ? "正在读取营养表…"
-                    : "扫描会将所选照片发送至 Gemini 识别。请核对数值后保存。"}
-                </Text>
-                <Text style={s.sub}>
-                  常见食物参考值来自 USDA FoodData
-                  Central；包装食品可使用自己的标签。
-                </Text>
-              </>
-            )}
-          </View>
-        </KeyboardAwareSheet>
-      </View>
+              ))}
+            </View>
+          </>
+        ) : (
+          <>
+            <Button
+              title="‹ 返回本餐记录"
+              onPress={() => {
+                setChoosing(false);
+                setEditing(false);
+              }}
+            />
+            <View style={s.form}>
+              {editing ? (
+                <>
+                  <Text style={s.heading}>核对每 100 g 营养成分</Text>
+                  {(["name", ...nutrients] as const).map((k) => (
+                    <View key={k}>
+                      <Text style={s.sub}>
+                        {k === "name" ? "食物名称" : labels[k]}
+                      </Text>
+                      <TextInput
+                        style={s.input}
+                        value={draft[k]}
+                        onChangeText={(v) =>
+                          setDraft((old) => ({ ...old, [k]: v }))
+                        }
+                        keyboardType={k === "name" ? "default" : "decimal-pad"}
+                      />
+                    </View>
+                  ))}
+                  <Button title="保存食物并选择份量" active onPress={addFood} />
+                  <Button title="返回选择" onPress={() => setEditing(false)} />
+                </>
+              ) : (
+                <>
+                  <TextInput
+                    placeholder="搜索食物名称"
+                    value={query}
+                    onChangeText={setQuery}
+                    style={s.input}
+                  />
+                  <Button
+                    title={searchBusy ? "正在查询训记…" : "查询训记食物库"}
+                    disabled={!query.trim() || searchBusy}
+                    onPress={lookupFood}
+                  />
+                  {lookup?.term === query.trim() &&
+                    lookup.foods.map((f) => (
+                      <Button
+                        key={f.id}
+                        title={f.name + " · " + f.kcal + " kcal/100g"}
+                        active={food?.id === f.id}
+                        onPress={() => setFood(f)}
+                      />
+                    ))}
+                  <ScrollView
+                    horizontal
+                    keyboardShouldPersistTaps="handled"
+                    contentContainerStyle={s.strip}
+                  >
+                    {matches.map((f) => (
+                      <Button
+                        key={f.id}
+                        title={f.name}
+                        active={food?.id === f.id}
+                        onPress={() => setFood(f)}
+                      />
+                    ))}
+                  </ScrollView>
+                  {!matches.length &&
+                    !(lookup?.term === query.trim() && lookup.foods.length) && (
+                      <Text style={s.sub}>
+                        没有匹配的食物，可手动添加或扫描包装。
+                      </Text>
+                    )}
+                  {food && (
+                    <>
+                      <Text style={s.heading}>{food.name} · 每 100 g</Text>
+                      <Text style={s.sub}>
+                        {food.kcal} kcal · 蛋白质 {food.protein} g · 碳水{" "}
+                        {food.carb} g · 脂肪 {food.fat} g
+                      </Text>
+                      <Text>食用重量（克）</Text>
+                      <TextInput
+                        style={s.input}
+                        keyboardType="decimal-pad"
+                        value={grams}
+                        onChangeText={setGrams}
+                      />
+                      <Text style={s.sub}>
+                        {day} · {meal} · {food.name} · {grams || 0} g
+                      </Text>
+                      <Button
+                        active
+                        title={
+                          "保存并同步训记 · " +
+                          meal +
+                          " · " +
+                          fmt((food.kcal * (Number(grams) || 0)) / 100) +
+                          " kcal"
+                        }
+                        onPress={addEntry}
+                      />
+                    </>
+                  )}
+                  <View style={s.wrap}>
+                    <Button
+                      title="手动添加"
+                      disabled={scanning}
+                      onPress={() => {
+                        setDraft({ ...blank, name: query });
+                        setEditing(true);
+                      }}
+                    />
+                    <Button
+                      title="拍营养表"
+                      disabled={scanning}
+                      onPress={() => scan(true)}
+                    />
+                    <Button
+                      title="从相册识别"
+                      disabled={scanning}
+                      onPress={() => scan(false)}
+                    />
+                  </View>
+                  <Text style={s.sub}>
+                    {scanning
+                      ? "正在读取营养表…"
+                      : "扫描会将所选照片发送至 Gemini 识别。请核对数值后保存。"}
+                  </Text>
+                  <Text style={s.sub}>
+                    常见食物参考值来自 USDA FoodData
+                    Central；包装食品可使用自己的标签。
+                  </Text>
+                </>
+              )}
+            </View>
+          </>
+        )}
+      </KeyboardAwareSheet>
     </View>
   );
 }

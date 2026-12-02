@@ -1,20 +1,21 @@
-import React, { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { MuscleBody, muscleLabels } from './MuscleBody';
-import type { GarminStrengthHubData, StrengthWorkout } from '../types';
+import { StrengthDisplaySection } from "./StrengthDisplaySection";
+import React, { useState } from "react";
+import { Pressable, StyleSheet, Text, View } from "react-native";
+import { MuscleBody, muscleLabels } from "./MuscleBody";
+import type { GarminStrengthHubData, StrengthWorkout } from "../types";
 const groups = [
-  '胸部',
-  '背部',
-  '臀腿',
-  '肩部',
-  '手臂',
-  '核心',
-  '小腿',
-  '未分类',
+  "胸部",
+  "背部",
+  "臀腿",
+  "肩部",
+  "手臂",
+  "核心",
+  "小腿",
+  "未分类",
 ];
 const fmt = (n: number) => Math.round(n).toLocaleString();
 function tint(value: number, peak: number) {
-  if (!value) return '#EEF1F3';
+  if (!value) return "#EEF1F3";
   const ratio = value / Math.max(peak, value);
   return `rgb(${Math.round(195 - 180 * ratio)},${Math.round(230 - 110 * ratio)},${Math.round(250 - 25 * ratio)})`;
 }
@@ -29,7 +30,7 @@ export function StrengthOverview({
 }) {
   const [width, setWidth] = useState(0);
   const selected = data.months.find((m) => m.month === month) || data.months[0];
-  const [year, num] = month.split('-').map(Number);
+  const [year, num] = month.split("-").map(Number);
   const days = new Date(year, num, 0).getDate();
   const offset = (new Date(year, num - 1, 1).getDay() + 6) % 7;
   const workouts = selected?.workouts || [];
@@ -54,24 +55,24 @@ export function StrengthOverview({
       <Text style={s.title}>本周锻炼时长</Text>
       <View
         style={{
-          flexDirection: 'row',
+          flexDirection: "row",
           height: 100,
           gap: 8,
-          alignItems: 'flex-end',
+          alignItems: "flex-end",
         }}
       >
         {week.map((d, i) => (
-          <View key={d.date} style={{ flex: 1, alignItems: 'center', gap: 4 }}>
+          <View key={d.date} style={{ flex: 1, alignItems: "center", gap: 4 }}>
             <Text style={s.hint}>{Math.round(d.minutes)}</Text>
             <View
               style={{
                 height: Math.max(2, (d.minutes / maxMinutes) * 58),
-                width: '75%',
-                backgroundColor: '#38BDF8',
+                width: "75%",
+                backgroundColor: "#38BDF8",
                 borderRadius: 3,
               }}
             />
-            <Text style={s.hint}>{'一二三四五六日'[i]}</Text>
+            <Text style={s.hint}>{"一二三四五六日"[i]}</Text>
           </View>
         ))}
       </View>
@@ -83,7 +84,7 @@ export function StrengthOverview({
       </Pressable>
       <View
         onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
-        style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 3 }}
+        style={{ flexDirection: "row", flexWrap: "wrap", gap: 3 }}
       >
         {size > 0 &&
           Array.from({ length: offset + days }, (_, i) => {
@@ -96,7 +97,7 @@ export function StrengthOverview({
                 key={i}
                 accessibilityLabel={
                   day < 1
-                    ? ''
+                    ? ""
                     : `${month}-${day}，训练容量${d?.volume || 0}公斤次`
                 }
                 style={{
@@ -104,15 +105,15 @@ export function StrengthOverview({
                   height: size,
                   borderRadius: 5,
                   backgroundColor:
-                    day < 1 ? 'transparent' : tint(d?.volume || 0, peak),
-                  justifyContent: 'center',
-                  alignItems: 'center',
+                    day < 1 ? "transparent" : tint(d?.volume || 0, peak),
+                  justifyContent: "center",
+                  alignItems: "center",
                   borderWidth: d?.count ? 1 : 0,
-                  borderColor: '#7DB9DD',
+                  borderColor: "#7DB9DD",
                 }}
               >
-                <Text style={{ fontSize: 11, color: '#234355' }}>
-                  {day > 0 ? day : ''}
+                <Text style={{ fontSize: 11, color: "#234355" }}>
+                  {day > 0 ? day : ""}
                 </Text>
                 {!!d?.missing && <Text style={{ fontSize: 9 }}>?</Text>}
               </Pressable>
@@ -128,11 +129,11 @@ export function StrengthOverview({
 }
 
 export function MuscleDistribution({ data }: { data: GarminStrengthHubData }) {
-  const [period, setPeriod] = useState<'week' | 'month' | 'year'>('month');
+  const [period, setPeriod] = useState<"week" | "month" | "year">("month");
   const [offset, setOffset] = useState(0);
   const today = new Date();
   let start: Date, end: Date;
-  if (period === 'week') {
+  if (period === "week") {
     start = new Date(
       today.getFullYear(),
       today.getMonth(),
@@ -140,7 +141,7 @@ export function MuscleDistribution({ data }: { data: GarminStrengthHubData }) {
     );
     end = new Date(start);
     end.setDate(end.getDate() + 7);
-  } else if (period === 'month') {
+  } else if (period === "month") {
     start = new Date(today.getFullYear(), today.getMonth() + offset, 1);
     end = new Date(start.getFullYear(), start.getMonth() + 1, 1);
   } else {
@@ -150,9 +151,9 @@ export function MuscleDistribution({ data }: { data: GarminStrengthHubData }) {
   const iso = (d: Date) =>
     [
       d.getFullYear(),
-      String(d.getMonth() + 1).padStart(2, '0'),
-      String(d.getDate()).padStart(2, '0'),
-    ].join('-');
+      String(d.getMonth() + 1).padStart(2, "0"),
+      String(d.getDate()).padStart(2, "0"),
+    ].join("-");
   const last = new Date(end);
   last.setDate(last.getDate() - 1);
   const workouts: StrengthWorkout[] = data.months
@@ -171,7 +172,7 @@ export function MuscleDistribution({ data }: { data: GarminStrengthHubData }) {
     <View style={s.card}>
       <Text style={s.title}>肌群训练分布</Text>
       <View style={s.row}>
-        {(['week', 'month', 'year'] as const).map((p) => (
+        {(["week", "month", "year"] as const).map((p) => (
           <Pressable
             key={p}
             onPress={() => {
@@ -180,10 +181,10 @@ export function MuscleDistribution({ data }: { data: GarminStrengthHubData }) {
             }}
             style={[
               s.pill,
-              { backgroundColor: period === p ? '#D6EDFF' : '#F4F4F5' },
+              { backgroundColor: period === p ? "#D6EDFF" : "#F4F4F5" },
             ]}
           >
-            <Text>{p === 'week' ? '周' : p === 'month' ? '月' : '年'}</Text>
+            <Text>{p === "week" ? "周" : p === "month" ? "月" : "年"}</Text>
           </Pressable>
         ))}
       </View>
@@ -191,7 +192,7 @@ export function MuscleDistribution({ data }: { data: GarminStrengthHubData }) {
         <Pressable onPress={() => setOffset((n) => n - 1)}>
           <Text>‹ 上一期</Text>
         </Pressable>
-        <Text style={[s.hint, { flex: 1, textAlign: 'center' }]}>
+        <Text style={[s.hint, { flex: 1, textAlign: "center" }]}>
           {iso(start)} — {iso(last)}
         </Text>
         <Pressable
@@ -202,10 +203,10 @@ export function MuscleDistribution({ data }: { data: GarminStrengthHubData }) {
         </Pressable>
       </View>
       <Text style={s.hint}>
-        {workouts.length} 次训练 ·{' '}
+        {workouts.length} 次训练 ·{" "}
         {Math.round(
           workouts.reduce((n, w) => n + (w.duration_seconds || 0), 0) / 60,
-        )}{' '}
+        )}{" "}
         分钟 · {fmt(workouts.reduce((n, w) => n + (w.calories || 0), 0))} kcal ·
         容量 {fmt(workouts.reduce((n, w) => n + (w.volume_kg || 0), 0))} kg·次
       </Text>
@@ -214,13 +215,13 @@ export function MuscleDistribution({ data }: { data: GarminStrengthHubData }) {
         按佳明 ACTIVE
         有效组统计，肌群按动作类别映射，可能包含热身组；未知动作计入未分类。人体图按动作名称优先匹配主要参与肌群，一组可能涉及多个肌群；显示范围取决于佳明记录的动作明细。
       </Text>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
         {groups.map((g) => (
           <View
             key={g}
             style={{
-              width: '30%',
-              backgroundColor: '#F4F7FA',
+              width: "30%",
+              backgroundColor: "#F4F7FA",
               borderRadius: 12,
               padding: 10,
               gap: 6,
@@ -229,13 +230,13 @@ export function MuscleDistribution({ data }: { data: GarminStrengthHubData }) {
             <Text>{g}</Text>
             <Text style={s.hint}>{counts[g] || 0} 组</Text>
             <View
-              style={{ height: 4, backgroundColor: '#E7EBEF', borderRadius: 2 }}
+              style={{ height: 4, backgroundColor: "#E7EBEF", borderRadius: 2 }}
             >
               <View
                 style={{
                   height: 4,
                   width: `${((counts[g] || 0) / peak) * 100}%`,
-                  backgroundColor: '#1689EE',
+                  backgroundColor: "#1689EE",
                   borderRadius: 2,
                 }}
               />
@@ -243,24 +244,27 @@ export function MuscleDistribution({ data }: { data: GarminStrengthHubData }) {
           </View>
         ))}
       </View>
-      <Text style={s.title}>细分肌群</Text>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-        {Object.entries(muscleLabels).map(([key, label]) => (
-          <View
-            key={key}
-            style={{
-              width: '46%',
-              padding: 8,
-              borderRadius: 8,
-              backgroundColor: '#F4F7FA',
-            }}
-          >
-            <Text style={s.hint}>
-              {label} · {regions[key] || 0} 组
-            </Text>
-          </View>
-        ))}
-      </View>
+      <StrengthDisplaySection
+        name="muscles"
+        title="细分肌群"
+        items={Object.entries(muscleLabels).map(([key, label]) => ({
+          id: key,
+          label,
+          content: (
+            <View
+              style={{
+                padding: 8,
+                borderRadius: 8,
+                backgroundColor: "#F4F7FA",
+              }}
+            >
+              <Text style={s.hint}>
+                {label} · {regions[key] || 0} 组
+              </Text>
+            </View>
+          ),
+        }))}
+      />
       {workouts.some((w) => w.sets_available === false) && (
         <Text style={s.hint}>
           本期部分训练没有可用组明细，肌群与容量为已读取部分。
@@ -279,7 +283,6 @@ export function StrengthRecords({
 }) {
   return (
     <View style={s.card}>
-      <Text style={s.title}>各动作最大重量</Text>
       {!!data.sets_missing && (
         <Text style={s.hint}>
           {data.sets_missing} 场训练尚无可用组明细，纪录基于已读取数据。
@@ -288,38 +291,46 @@ export function StrengthRecords({
       {!data.records?.length && (
         <Text style={s.hint}>暂无有明确重量的动作记录</Text>
       )}
-      {data.records?.map((r) => (
-        <Pressable
-          accessibilityRole="button"
-          key={r.id}
-          onPress={() => onOpen(r.activity_id)}
-          style={[
-            s.row,
-            {
-              paddingVertical: 9,
-              borderBottomWidth: 1,
-              borderColor: '#F0F2F4',
-            },
-          ]}
-        >
-          <View style={{ flex: 1 }}>
-            <Text style={{ fontWeight: '600' }}>{r.name}</Text>
-            <Text style={s.hint}>
-              {r.date} · {r.reps} 次
-            </Text>
-          </View>
-          <Text style={{ fontWeight: '700', color: '#0369A1' }}>
-            {r.weight_kg} kg ›
-          </Text>
-        </Pressable>
-      ))}
+      <StrengthDisplaySection
+        name="records"
+        title="各动作最大重量"
+        items={(data.records || []).map((r) => ({
+          id: r.id,
+          label: r.name,
+          content: (
+            <Pressable
+              accessibilityRole="button"
+              key={r.id}
+              onPress={() => onOpen(r.activity_id)}
+              style={[
+                s.row,
+                {
+                  paddingVertical: 9,
+                  borderBottomWidth: 1,
+                  borderColor: "#F0F2F4",
+                },
+              ]}
+            >
+              <View style={{ flex: 1 }}>
+                <Text style={{ fontWeight: "600" }}>{r.name}</Text>
+                <Text style={s.hint}>
+                  {r.date} · {r.reps} 次
+                </Text>
+              </View>
+              <Text style={{ fontWeight: "700", color: "#0369A1" }}>
+                {r.weight_kg} kg ›
+              </Text>
+            </Pressable>
+          ),
+        }))}
+      />
     </View>
   );
 }
 const s = StyleSheet.create({
-  card: { backgroundColor: 'white', borderRadius: 22, padding: 16, gap: 12 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  card: { backgroundColor: "white", borderRadius: 22, padding: 16, gap: 12 },
+  row: { flexDirection: "row", alignItems: "center", gap: 8 },
   pill: { paddingHorizontal: 22, paddingVertical: 9, borderRadius: 10 },
-  title: { fontSize: 17, fontWeight: '700', color: '#18181B' },
-  hint: { fontSize: 12, lineHeight: 18, color: '#64748B' },
+  title: { fontSize: 17, fontWeight: "700", color: "#18181B" },
+  hint: { fontSize: 12, lineHeight: 18, color: "#64748B" },
 });

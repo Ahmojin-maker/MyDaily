@@ -1,3 +1,5 @@
+import {subscribeGarminReset} from './src/services/garminCache';
+import {SleepDetailSheet} from './src/components/SleepDetailSheet';
 import { personalPrice } from './src/services/subscriptionBilling';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -47,6 +49,7 @@ import type {
 } from './src/types';
 import {
   fetchDailyBrief,
+  readStartupCache,
   fetchGarminDaily,
   fetchGarminRunningHub,
   fetchVoiceNotes,
@@ -141,6 +144,9 @@ function DashboardScreen() {
   const [selectedDate, setSelectedDate] = useState(() => formatDateOffset(0));
   const [calendarOpen, setCalendarOpen] = useState(false);
   const loadGeneration = useRequestGeneration();
+  const [sleepOpen, setSleepOpen] = useState(false);
+  const [cacheRevision, setCacheRevision] = useState(0);
+  const [sportsRefresh, setSportsRefresh] = useState(0);
   const [sport, setSport] = useState<'running' | 'cycling' | 'strength'>('running');
   const [cyclingHub, setCyclingHub] = useState<GarminRunningHubData | null>(null);
   const [cyclingLoading, setCyclingLoading] = useState(true);
@@ -196,75 +202,58 @@ function DashboardScreen() {
 
   const dateStr = selectedDate;
 
-  const loadAll = useCallback(
-    async (forceRefresh = false) => {
-      const generation = loadGeneration.next();
-      try {
-        if (!forceRefresh) setLoading(true);
-        setCyclingLoading(true);
-        fetchGarminRunningHub(forceRefresh, 'cycling')
-          .then(r => { if (r.data) setCyclingHub(r.data); })
-          .finally(() => setCyclingLoading(false));
-        setRunningHubLoading(true);
-        fetchGarminRunningHub(forceRefresh)
-          .then((r) => {
-            if (r.data) setRunningHub(r.data);
-          })
-          .finally(() => setRunningHubLoading(false));
-
-        const [appleRes, garminRes, vNotes, subRes] = await Promise.all([
-          syncAppleCalendarAndReminders(dateStr),
-          fetchGarminDaily(dateStr, forceRefresh),
-          fetchVoiceNotes(dateStr),
-          loadAndSyncSubscriptions(),
-        ]);
-
-        if (!loadGeneration.isCurrent(generation)) return;
-        setEvents(appleRes.events);
-        setSystemLists(appleRes.lists);
-        setReminders(appleRes.reminders);
-        setVoiceNotes(vNotes);
-        setSubscriptions(subRes.items);
-        setIcloudSubSynced(subRes.icloudSynced);
-        setHealth(garminRes.data);
-
-        if (garminRes.error) {
-          setSyncHint(garminRes.error);
-        } else if (garminRes.data) {
-          const steps = garminRes.data.activity?.steps;
-          const timePart = garminRes.data.fetched_at?.slice(11, 16) || '';
-          setSyncHint(
-            `已同步佳明 (${timePart})` +
-              (steps != null ? ` · 当天 ${steps.toLocaleString()} 步` : '') +
-              (!appleRes.calendarGranted || !appleRes.remindersGranted
-                ? ' · 请在系统设置开启日历/提醒权限'
-                : '')
-          );
-        }
-
-        const aiBrief = await fetchDailyBrief(
-          dateStr,
-          garminRes.data,
-          appleRes.events,
-          appleRes.reminders,
-          forceRefresh
-        );
-        if (loadGeneration.isCurrent(generation)) setBrief(aiBrief);
-      } catch {
-        if (loadGeneration.isCurrent(generation)) setSyncHint('加载失败，请下拉重试');
-      } finally {
-        if (loadGeneration.isCurrent(generation)) { setLoading(false); setRefreshing(false); }
-      }
-    },
-    [dateStr, loadGeneration]
-  );
-
-  useEffect(() => {
-    const timer = setTimeout(() => { void loadAll(false); }, 0);
-    return () => clearTimeout(timer);
-  }, [loadAll]);
-
-  useEffect(() => subscribeStorage(() => { void loadAll(false); }), [loadAll]);
+  const loadAll = useCallback(async (forceRefresh = false) => {
+    const generation = loadGeneration.next();
+    const current = () => loadGeneration.isCurrent(generation);
+    if(forceRefresh) setSportsRefresh(v=>v+1);
+    // Local hydration never waits for a cloud service, Apple permissions or AI.
+    const local = readStartupCache(dateStr).then(saved=>{
+      if(!current())return;
+      if(saved.health){setHealth(saved.health);setLoading(false);setSyncHint('展示本机缓存，正在后台更新');}
+      if(saved.brief)setBrief(saved.brief);
+      setSubscriptions(saved.subscriptions);
+    }).catch(()=>{});
+    const appleTask = syncAppleCalendarAndReminders(dateStr).then(r=>{
+      if(current()){setEvents(r.events);setSystemLists(r.lists);setReminders(r.reminders);}return r;
+    });
+    const healthTask = (async()=>{
+      await local;
+      const r=await fetchGarminDaily(dateStr,forceRefresh);
+      if(current()) {if(r.data)setHealth(r.data);setSyncHint(r.error || '佳明数据已更新');setLoading(false);setRefreshing(false);}
+      return r;
+    })();
+    const voiceTask=fetchVoiceNotes(dateStr).then(r=>{if(current())setVoiceNotes(r);});
+    const subTask=local.then(()=>loadAndSyncSubscriptions()).then(r=>{if(current()){setSubscriptions(r.items);setIcloudSubSynced(r.icloudSynced);}});
+    // A slow/failed source does not hold the other cards or the refresh spinner.
+    const results=await Promise.allSettled([appleTask,healthTask,voiceTask,subTask]);
+    if(!current())return;
+    setLoading(false);setRefreshing(false);
+    const apple=results[0].status==='fulfilled'?results[0].value:null;
+    const garmin=results[1].status==='fulfilled'?results[1].value:null;
+    if(apple && garmin?.data)void fetchDailyBrief(dateStr,garmin.data,apple.events,apple.reminders,forceRefresh)
+      .then(value=>{if(current() && value)setBrief(value);}).catch(()=>{});
+  },[dateStr,loadGeneration]);
+  useEffect(()=>{const timer=setTimeout(()=>void loadAll(false),0);return()=>clearTimeout(timer);},[loadAll]);
+  useEffect(()=>subscribeStorage(keys=>{if(keys.some(k=>k==='mydaily_subscriptions_v1'||k==='mydaily_server_url_v1'||k==='mydaily_api_token_v1'))void loadAll(false);}),[loadAll]);
+  useEffect(()=>subscribeGarminReset(()=>{
+    loadGeneration.next();setRunningHub(null);setCyclingHub(null);setHealth(null);setBrief(null);
+    setSelectedWorkoutId(null);setCacheRevision(v=>v+1);
+  }),[loadGeneration]);
+  useEffect(()=>{
+    if(activeTab!=='run'||sport==='strength')return;
+    let live=true;
+    const cycling=sport==='cycling';
+    const setHub=cycling?setCyclingHub:setRunningHub;
+    const setBusy=cycling?setCyclingLoading:setRunningHubLoading;
+    void Promise.resolve().then(()=>{
+    if(!live)return;
+    setBusy(true);
+    return fetchGarminRunningHub(sportsRefresh>0,sport,saved=>{if(live){setHub(saved);setBusy(false);}})
+      .then(r=>{if(live && r.data)setHub(r.data);}).catch(()=>{})
+      .finally(()=>{if(live)setBusy(false);});
+    });
+    return ()=>{live=false;};
+  },[activeTab,sport,sportsRefresh,cacheRevision]);
 
   const handlePullRefresh = () => {
     setRefreshing(true);
@@ -629,10 +618,7 @@ function DashboardScreen() {
               <HealthBentoRow
                 health={health}
                 loading={loading}
-                onPressCard={() => {
-                  Haptics.selectionAsync().catch(() => {});
-                  setActiveTab('health');
-                }}
+                onPressSleep={() => setSleepOpen(true)}
               />
             </Animated.View>
 
@@ -961,7 +947,7 @@ function DashboardScreen() {
                 </Pressable>
               ))}
             </View>
-            {sport === 'strength' ? <StrengthHubView refreshing={refreshing} onOpenWorkoutDetail={setSelectedWorkoutId}/> : <RunningHubView
+            {sport === 'strength' ? <StrengthHubView key={cacheRevision} refreshVersion={sportsRefresh} onOpenWorkoutDetail={setSelectedWorkoutId}/> : <RunningHubView
               predictions={health?.race_predictions}
               vo2max={health?.body?.vo2max}
               gear={health?.gear}
@@ -1054,7 +1040,8 @@ function DashboardScreen() {
         />
       </KeyboardAwareSheet>
 
-      {calendarOpen ? <ActivityCalendarPage visible selectedDate={dateStr} onClose={() => setCalendarOpen(false)} onSelectDate={handleSelectDate} /> : null}
+      {calendarOpen ? <ActivityCalendarPage key={cacheRevision} visible selectedDate={dateStr} onClose={() => setCalendarOpen(false)} onSelectDate={handleSelectDate} /> : null}
+      <SleepDetailSheet visible={sleepOpen} onClose={()=>setSleepOpen(false)} date={dateStr} sleep={health?.sleep} />
       {/* Settings Modal */}
       <SettingsModal
         visible={settingsOpen}

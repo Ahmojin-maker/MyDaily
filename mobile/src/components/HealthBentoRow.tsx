@@ -1,22 +1,24 @@
-import React, { useEffect } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import React, { useEffect } from "react";
+import { StyleSheet, Text, View } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
 import Animated, {
   useAnimatedStyle,
   useSharedValue,
   withDelay,
   withSpring,
-} from 'react-native-reanimated';
-import type { GarminDailyData } from '../types';
-import { SpringPressable } from './SpringPressable';
+} from "react-native-reanimated";
+import type { GarminDailyData } from "../types";
+import { SpringPressable } from "./SpringPressable";
 
 interface Props {
   health: GarminDailyData | null;
   loading: boolean;
-  onPressCard?: () => void;
+  onPressSleep?: () => void;
 }
 
-function parseSleepParts(durationSeconds: number | null): { hours: number; mins: number } | null {
+function parseSleepParts(
+  durationSeconds: number | null,
+): { hours: number; mins: number } | null {
   if (!durationSeconds || durationSeconds <= 0) return null;
   const totalMins = Math.round(durationSeconds / 60);
   return {
@@ -34,9 +36,8 @@ const SparkBarItem: React.FC<{ val: number; idx: number; isLast: boolean }> = ({
   const animH = useSharedValue(4);
 
   useEffect(() => {
-    animH.value = withDelay(
-      idx * 25,
-      withSpring(targetH, { damping: 16, stiffness: 240 })
+    animH.set(
+      withDelay(idx * 25, withSpring(targetH, { damping: 16, stiffness: 240 })),
     );
   }, [targetH, idx, animH]);
 
@@ -50,7 +51,7 @@ const SparkBarItem: React.FC<{ val: number; idx: number; isLast: boolean }> = ({
         styles.sparkBar,
         barStyle,
         {
-          backgroundColor: isLast ? '#EA580C' : '#F59E0B',
+          backgroundColor: isLast ? "#EA580C" : "#F59E0B",
           opacity: isLast ? 1 : 0.65,
         },
       ]}
@@ -58,7 +59,11 @@ const SparkBarItem: React.FC<{ val: number; idx: number; isLast: boolean }> = ({
   );
 };
 
-export const HealthBentoRow: React.FC<Props> = ({ health, loading, onPressCard }) => {
+export const HealthBentoRow: React.FC<Props> = ({
+  health,
+  loading,
+  onPressSleep,
+}) => {
   const bb = health?.body_battery;
   const heart = health?.heart;
   const sleep = health?.sleep;
@@ -73,7 +78,7 @@ export const HealthBentoRow: React.FC<Props> = ({ health, loading, onPressCard }
   return (
     <View style={styles.row}>
       {/* Card 1: Body Battery & Stress */}
-      <SpringPressable style={styles.card} scaleDown={0.955} onPress={onPressCard}>
+      <View style={styles.card}>
         <View style={styles.cardHeader}>
           <Ionicons name="flash" size={13} color="#D97706" />
           <Text style={styles.cardLabel} numberOfLines={1}>
@@ -84,12 +89,14 @@ export const HealthBentoRow: React.FC<Props> = ({ health, loading, onPressCard }
           {bb?.average_stress != null
             ? `平均压力 ${bb.average_stress}`
             : loading
-            ? '同步中...'
-            : '佳明恢复'}
+              ? "同步中..."
+              : "佳明恢复"}
         </Text>
 
         <View style={styles.metricLine}>
-          <Text style={styles.bigNum}>{bb?.current != null ? bb.current : '--'}</Text>
+          <Text style={styles.bigNum}>
+            {bb?.current != null ? bb.current : "--"}
+          </Text>
           <Text style={styles.unitTxt}>/100</Text>
         </View>
 
@@ -103,10 +110,10 @@ export const HealthBentoRow: React.FC<Props> = ({ health, loading, onPressCard }
             />
           ))}
         </View>
-      </SpringPressable>
+      </View>
 
       {/* Card 2: Heart Rate & HRV */}
-      <SpringPressable style={styles.card} scaleDown={0.955} onPress={onPressCard}>
+      <View style={styles.card}>
         <View style={styles.cardHeader}>
           <Ionicons name="heart" size={13} color="#EF4444" />
           <Text style={styles.cardLabel} numberOfLines={1}>
@@ -114,11 +121,13 @@ export const HealthBentoRow: React.FC<Props> = ({ health, loading, onPressCard }
           </Text>
         </View>
         <Text style={styles.subHint} numberOfLines={1}>
-          {heart?.resting_hr != null ? `静息 ${heart.resting_hr} bpm` : '静息 -- bpm'}
+          {heart?.resting_hr != null
+            ? `静息 ${heart.resting_hr} bpm`
+            : "静息 -- bpm"}
         </Text>
 
         <View style={styles.metricLine}>
-          <Text style={styles.bigNum}>{heart?.latest_hr ?? '--'}</Text>
+          <Text style={styles.bigNum}>{heart?.latest_hr ?? "--"}</Text>
           <Text style={styles.unitTxt}>当前</Text>
         </View>
 
@@ -128,20 +137,24 @@ export const HealthBentoRow: React.FC<Props> = ({ health, loading, onPressCard }
               styles.statusPill,
               {
                 backgroundColor:
-                  heart?.hrv_status === '均衡' ? '#10B981' : '#F59E0B',
+                  heart?.hrv_status === "均衡" ? "#10B981" : "#F59E0B",
               },
             ]}
           />
           <Text style={styles.bottomCaption} numberOfLines={1}>
             {heart?.hrv_last_night_avg
-              ? `HRV ${heart.hrv_last_night_avg} · ${heart.hrv_status || ''}`
-              : '心率平稳'}
+              ? `HRV ${heart.hrv_last_night_avg} · ${heart.hrv_status || ""}`
+              : "心率平稳"}
           </Text>
         </View>
-      </SpringPressable>
+      </View>
 
       {/* Card 3: Sleep */}
-      <SpringPressable style={styles.card} scaleDown={0.955} onPress={onPressCard}>
+      <SpringPressable
+        style={styles.card}
+        scaleDown={0.955}
+        onPress={onPressSleep}
+      >
         <View style={styles.cardHeader}>
           <Ionicons name="bed" size={13} color="#6366F1" />
           <Text style={styles.cardLabel} numberOfLines={1}>
@@ -149,7 +162,7 @@ export const HealthBentoRow: React.FC<Props> = ({ health, loading, onPressCard }
           </Text>
         </View>
         <Text style={styles.subHint} numberOfLines={1}>
-          {sleep?.score ? `睡眠 ${sleep.score} 分` : '夜间恢复'}
+          {sleep?.score ? `睡眠 ${sleep.score} 分` : "夜间恢复"}
         </Text>
 
         {sleepParts ? (
@@ -166,7 +179,9 @@ export const HealthBentoRow: React.FC<Props> = ({ health, loading, onPressCard }
         )}
 
         <Text style={styles.bottomCaption} numberOfLines={1}>
-          {sleep?.sleep_start ? `昨晚 ${sleep.sleep_start} 入睡` : '打开佳明同步'}
+          {sleep?.sleep_start
+            ? `昨晚 ${sleep.sleep_start} 入睡`
+            : "打开佳明同步"}
         </Text>
       </SpringPressable>
     </View>
@@ -175,74 +190,74 @@ export const HealthBentoRow: React.FC<Props> = ({ health, loading, onPressCard }
 
 const styles = StyleSheet.create({
   row: {
-    flexDirection: 'row',
+    flexDirection: "row",
     gap: 9,
     marginBottom: 12,
   },
   card: {
     flex: 1,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: "#FFFFFF",
     borderRadius: 18,
     paddingHorizontal: 11,
     paddingVertical: 12,
     borderWidth: 1,
-    borderColor: 'rgba(0,0,0,0.035)',
-    shadowColor: '#000',
+    borderColor: "rgba(0,0,0,0.035)",
+    shadowColor: "#000",
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.03,
     shadowRadius: 6,
     elevation: 1,
-    justifyContent: 'space-between',
+    justifyContent: "space-between",
     minHeight: 118,
   },
   cardHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: "row",
+    alignItems: "center",
     gap: 4,
   },
   cardLabel: {
     fontSize: 12.5,
-    fontWeight: '600',
-    color: '#27272A',
+    fontWeight: "600",
+    color: "#27272A",
   },
   subHint: {
     fontSize: 10.5,
-    color: '#A1A1AA',
+    color: "#A1A1AA",
     marginTop: 2,
   },
   metricLine: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
+    flexDirection: "row",
+    alignItems: "baseline",
     marginVertical: 6,
-    flexWrap: 'nowrap',
+    flexWrap: "nowrap",
   },
   bigNum: {
     fontSize: 22,
-    fontWeight: '700',
-    color: '#18181B',
+    fontWeight: "700",
+    color: "#18181B",
     letterSpacing: -0.5,
   },
   unitTxt: {
     fontSize: 11,
-    color: '#71717A',
+    color: "#71717A",
     marginLeft: 3,
-    fontWeight: '500',
+    fontWeight: "500",
   },
   bigNumCompact: {
     fontSize: 19,
-    fontWeight: '700',
-    color: '#18181B',
+    fontWeight: "700",
+    color: "#18181B",
     letterSpacing: -0.4,
   },
   unitTxtCompact: {
     fontSize: 10.5,
-    color: '#52525B',
+    color: "#52525B",
     marginHorizontal: 1.5,
-    fontWeight: '500',
+    fontWeight: "500",
   },
   sparkRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-end',
+    flexDirection: "row",
+    alignItems: "flex-end",
     gap: 3.5,
     height: 20,
   },
@@ -251,8 +266,8 @@ const styles = StyleSheet.create({
     borderRadius: 2,
   },
   hrvRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: "row",
+    alignItems: "center",
     gap: 5,
   },
   statusPill: {
@@ -262,7 +277,7 @@ const styles = StyleSheet.create({
   },
   bottomCaption: {
     fontSize: 10.5,
-    color: '#71717A',
+    color: "#71717A",
     flexShrink: 1,
   },
 });

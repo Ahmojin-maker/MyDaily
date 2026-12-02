@@ -55,13 +55,13 @@ function load(file){file=path.resolve(file);if(cache.has(file))return cache.get(
  assert.equal(billing.computeNextBilling('','weekly',{renewals:[renewal]},at('2026-11-30')).nextDateStr,'2026-12-07','known renewal enables reminder with unknown original start');
  assert.equal(billing.toMonthlyCny({...base,priceUnknown:true}),0);
  assert.equal(billing.lifetimeAverage({...base,priceUnknown:true}),null);
- const detailed={...base,id:'detailed',startDate:'',price:99,shareCount:3,cycle:'monthly',endDate:'2027-12-01',renewals:[renewal],initialPrice:{price:0,unknown:true,currency:'CNY',shareCount:1}};
+ const detailed={...base,category:'game',id:'detailed',startDate:'',price:99,shareCount:3,cycle:'monthly',endDate:'2027-12-01',renewals:[renewal],initialPrice:{price:0,unknown:true,currency:'CNY',shareCount:1}};
  assert(billing.validSubscriptionDetails(detailed));
  assert(!billing.validSubscriptionDetails({...detailed,endDate:'2026-11-29'}));
  await sync.saveSubscriptionItem(detailed,[]);raw=null;
  restored=await sync.loadAndSyncSubscriptions();
  const roundtrip=restored.items.find(x=>x.id==='detailed');
- assert.equal(roundtrip.startDate,'');assert.equal(roundtrip.endDate,'2027-12-01');assert.equal(roundtrip.renewals[0].price,99);assert.equal(roundtrip.initialPrice.unknown,true);
+ assert.equal(roundtrip.category,'game');assert.equal(roundtrip.startDate,'');assert.equal(roundtrip.endDate,'2027-12-01');assert.equal(roundtrip.renewals[0].price,99);assert.equal(roundtrip.initialPrice.unknown,true);
  await sync.exportSubscriptionsToICloudDrive([detailed]);imported=await sync.importSubscriptionsFromICloudDrive([]);
  assert.equal(imported.items[0].renewals[0].shareCount,3);assert.equal(imported.items[0].initialPrice.unknown,true);
  console.log('PASS: optional original dates/prices, inclusive duration, expiry limits, per-renewal price/date/share history and metadata/JSON restoration');

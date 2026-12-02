@@ -82,6 +82,7 @@ const diary=entries=>JSON.stringify({custom:[],days:{'2026-11-30':entries}});
  const backupHex=await backup.backupKey();assert.equal(backupHex.length,64);assert.equal(await backup.backupKey(),backupHex);
  await a.storage.default.setItem('mydaily_api_token_v1','local-backup-token');
  await a.storage.default.setItem('mydaily.nutritionPreferences.v1',JSON.stringify({goals:{protein:120,water:2000},water:{'2026-12-01':500}}));
+ await a.storage.default.setItem('mydaily.strengthDisplay.records',JSON.stringify({expanded:false,pinned:['bench-press']}));
  const archive=await backup.createBackup();
  assert(archive.includes('local-backup-token'),'new backup is readable without encryption');
  assert.equal(JSON.parse(archive).version,2);
@@ -95,6 +96,7 @@ const diary=entries=>JSON.stringify({custom:[],days:{'2026-11-30':entries}});
  assert.equal(await fresh.storage.default.getItem('mydaily_api_token_v1'),'newer-local-token','restoring old archive keeps newer local edits');
  const beforeBackup=await fresh.storage.default.getItem(mealKey);
  assert.equal(JSON.parse(await fresh.storage.default.getItem('mydaily.nutritionPreferences.v1')).water['2026-12-01'],500);
+ assert.equal(JSON.parse(await fresh.storage.default.getItem('mydaily.strengthDisplay.records')).pinned[0],'bench-press');
  // Build a genuine legacy AES-GCM v1 fixture, preserving encrypted backup compatibility.
  const iv=crypto.randomBytes(12),cipher=crypto.createCipheriv('aes-256-gcm',Buffer.from(backupHex,'hex'),iv);
  const encrypted=Buffer.concat([iv,cipher.update(JSON.stringify(JSON.parse(archive).snapshot)),cipher.final(),cipher.getAuthTag()]).toString('base64');
