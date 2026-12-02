@@ -78,7 +78,7 @@ export const HealthBentoRow: React.FC<Props> = ({
   return (
     <View style={styles.row}>
       {/* Card 1: Body Battery & Stress */}
-      <View style={styles.card}>
+      <SpringPressable style={styles.card} scaleDown={0.955}>
         <View style={styles.cardHeader}>
           <Ionicons name="flash" size={13} color="#D97706" />
           <Text style={styles.cardLabel} numberOfLines={1}>
@@ -110,10 +110,10 @@ export const HealthBentoRow: React.FC<Props> = ({
             />
           ))}
         </View>
-      </View>
+      </SpringPressable>
 
       {/* Card 2: Heart Rate & HRV */}
-      <View style={styles.card}>
+      <SpringPressable style={styles.card} scaleDown={0.955}>
         <View style={styles.cardHeader}>
           <Ionicons name="heart" size={13} color="#EF4444" />
           <Text style={styles.cardLabel} numberOfLines={1}>
@@ -147,7 +147,7 @@ export const HealthBentoRow: React.FC<Props> = ({
               : "心率平稳"}
           </Text>
         </View>
-      </View>
+      </SpringPressable>
 
       {/* Card 3: Sleep */}
       <SpringPressable
