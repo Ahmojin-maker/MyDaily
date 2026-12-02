@@ -106,7 +106,6 @@ export function DayTimeline({
         </Pressable>
         <Text style={{ fontSize: 16, fontWeight: "700" }}>{day} 日程表</Text>
         <Pressable
-          disabled={day >= today}
           onPress={() => onDay(adjacentDay(day, 1))}
           accessibilityLabel="后一天"
         >
@@ -114,7 +113,7 @@ export function DayTimeline({
             style={{
               fontSize: 24,
               padding: 8,
-              opacity: day >= today ? 0.3 : 1,
+              opacity: 1,
             }}
           >
             ›

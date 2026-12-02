@@ -3,6 +3,7 @@ import { Pressable, type PressableProps, type StyleProp, type ViewStyle } from '
 import Animated, {
   useAnimatedStyle,
   useSharedValue,
+  useReducedMotion,
   withSpring,
 } from 'react-native-reanimated';
 
@@ -22,6 +23,7 @@ export const SpringPressable: React.FC<Props> = ({
   children,
   ...rest
 }) => {
+  const reducedMotion = useReducedMotion();
   const scale = useSharedValue(1);
 
   const animatedStyle = useAnimatedStyle(() => ({
@@ -30,22 +32,23 @@ export const SpringPressable: React.FC<Props> = ({
 
   return (
     <AnimatedPressable
+      hitSlop={8}
       {...rest}
       style={[style, animatedStyle]}
       onPressIn={(e) => {
-        scale.value = withSpring(scaleDown, {
+        scale.set(withSpring(reducedMotion ? 1 : Math.max(.96,scaleDown), {
           stiffness: 450,
           damping: 26,
           mass: 0.6,
-        });
+        }));
         onPressIn?.(e);
       }}
       onPressOut={(e) => {
-        scale.value = withSpring(1, {
+        scale.set(withSpring(1, {
           stiffness: 320,
           damping: 20,
           mass: 0.7,
-        });
+        }));
         onPressOut?.(e);
       }}
     >

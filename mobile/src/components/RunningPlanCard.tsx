@@ -46,8 +46,11 @@ export function RunningPlanCard({ hub }: { hub: GarminRunningHubData | null }) {
     weeklyKm: 20,
     time: "18:00",
   });
-  const [clock, setClock] = useState("30:00"),
+  const [clock, setClock] = useState(""),
     [edit, setEdit] = useState<PlanSession | null>(null);
+  const [showHelp,setShowHelp]=useState(false);
+  const [allWeeks,setAllWeeks]=useState(false);
+  const [expanded,setExpanded]=useState<string|null>(null);
   const runs = (hub?.months.flatMap((m) => m.runs) || []).filter(
     (r) => r.date <= today,
   );
@@ -56,6 +59,8 @@ export function RunningPlanCard({ hub }: { hub: GarminRunningHubData | null }) {
     plan?.sessions.filter(
       (s) => s.date >= weekStart && s.date < addDays(weekStart, 7),
     ) || [];
+  const visibleSessions = (preview||plan)?.sessions.filter(s=>allWeeks || (s.date>=weekStart && s.date<addDays(weekStart,7))) || [];
+  const overdue = plan?.sessions.filter(s=>s.date<today&&s.status==="planned") || [];
   const next = plan?.sessions.find(
     (s) => s.date >= today && s.status === "planned",
   );
@@ -141,6 +146,7 @@ export function RunningPlanCard({ hub }: { hub: GarminRunningHubData | null }) {
           本周完成 {weekSessions.filter((x) => x.status === "done").length}/
           {weekSessions.length} 次
         </Text>
+        {overdue.length>0 && <Text style={s.hint}>有 {overdue.length} 次训练待确认</Text>}
         {!!error && <Text style={s.error}>{error}</Text>}
       </Pressable>
       <Modal
@@ -161,11 +167,12 @@ export function RunningPlanCard({ hub }: { hub: GarminRunningHubData | null }) {
             contentContainerStyle={{ padding: 16, gap: 12 }}
             keyboardShouldPersistTaps="handled"
           >
-            <Text style={s.hint}>
+            {button("ⓘ 配速与计划说明",()=>setShowHelp(!showHelp))}
+            {showHelp && <Text style={s.hint}>
               本机按 VDOT 近似公式与原创保守规则生成。E 轻松 / M 马拉松 / T 阈值
               / I 间歇 / R
               重复。配速依据当前能力；训练日可调整，目标日不会自动安排一次全程比赛。
-            </Text>
+            </Text>}
             {!!message && <Text style={s.error}>{message}</Text>}
             {!!error && <Text style={s.error}>{error}</Text>}
             {form && (
@@ -184,6 +191,7 @@ export function RunningPlanCard({ hub }: { hub: GarminRunningHubData | null }) {
                           `${r.date} · ${r.distance_km?.toFixed(1)}km`,
                           () => {
                             if (!r.distance_km || !r.duration_minutes) return;
+                            if(!r.duration_seconds){setMessage("这条缓存缺少精确秒数，请刷新佳明记录或手动填写实际用时");return;}
                             const km = [1.5, 3, 5, 10, 21.0975, 42.195].find(
                               (k) =>
                                 Math.abs(k - r.distance_km!) <
@@ -197,14 +205,12 @@ export function RunningPlanCard({ hub }: { hub: GarminRunningHubData | null }) {
                             }
                             patch({
                               referenceKm: km,
-                              referenceSeconds: Math.round(
-                                r.duration_minutes * 60,
-                              ),
+                              referenceSeconds: r.duration_seconds ?? Math.round(r.duration_minutes * 60),
                               referenceDate: r.date,
                               sourceId: r.id,
                             });
                             setClock(
-                              `${Math.floor(r.duration_minutes)}:${String(Math.round(r.duration_minutes * 60) % 60).padStart(2, "0")}`,
+                              `${Math.floor((r.duration_seconds ?? r.duration_minutes*60)/60)}:${String(Math.round(r.duration_seconds ?? r.duration_minutes*60) % 60).padStart(2, "0")}`,
                             );
                           },
                         )}
@@ -344,7 +350,8 @@ export function RunningPlanCard({ hub }: { hub: GarminRunningHubData | null }) {
                       else void savePreview();
                     })}
                 </View>
-                {display.sessions.map((session, index) => {
+                {button(allWeeks ? "只看本周" : "查看全部周",()=>setAllWeeks(!allWeeks))}
+                {visibleSessions.map((session, index) => {
                   const candidates = runs.filter(
                     (r) =>
                       r.date === session.date &&
@@ -362,7 +369,7 @@ export function RunningPlanCard({ hub }: { hub: GarminRunningHubData | null }) {
                           Math.floor(
                             dayCount(
                               display.input.start,
-                              display.sessions[index - 1].date,
+                              visibleSessions[index - 1].date,
                             ) / 7,
                           )) && (
                         <Text style={s.hint}>
@@ -384,12 +391,13 @@ export function RunningPlanCard({ hub }: { hub: GarminRunningHubData | null }) {
                             ? "已跳过"
                             : "待训练"}
                       </Text>
-                      {session.steps.map((step, n) => (
+                      {button(expanded===session.id ? "收起训练" : "查看训练",()=>setExpanded(expanded===session.id?null:session.id))}
+                      {expanded===session.id && session.steps.map((step, n) => (
                         <Text key={n} style={s.hint}>
                           {step}
                         </Text>
                       ))}
-                      {!preview && (
+                      {!preview && expanded===session.id && (
                         <>
                           <View style={s.row}>
                             {button("调整日期", () => setEdit({ ...session }))}

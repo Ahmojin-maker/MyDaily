@@ -27,6 +27,7 @@ export interface GarminBodyBattery {
 export interface GarminHeart {
   resting_hr: number | null;
   latest_hr: number | null;
+  latest_hr_at?: string | null;
   min_hr: number | null;
   max_hr: number | null;
   abnormal_hr_alerts: number;
@@ -96,6 +97,7 @@ export interface GarminWorkoutItem {
   date: string;
   start_time: string;
   duration_minutes: number;
+  duration_seconds?: number;
   duration_text: string;
   distance_km: number | null;
   pace_text: string | null;

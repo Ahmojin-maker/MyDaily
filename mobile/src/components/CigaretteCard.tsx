@@ -20,6 +20,7 @@ import {
 import { KeyboardAwareSheet } from "./KeyboardAwareSheet";
 
 export function CigaretteCard() {
+  const [undo,setUndo]=useState<{id:string; remaining:number}|null>(null);
   const [rows, setRows] = useState<Cigarette[]>([]);
   const [ready, setReady] = useState(false);
   const [error, setError] = useState("");
@@ -112,6 +113,7 @@ export function CigaretteCard() {
       const next = deductCigarette(latest, id);
       await AsyncStorage.setItem(CIGARETTES_KEY, JSON.stringify(next));
       setRows(next);
+      setUndo({id,remaining:next.find(r=>r.id===id)!.remaining});
       if (animationTimer.current) clearTimeout(animationTimer.current);
       setCelebration({
         id: (celebration?.id ?? 0) + 1,
@@ -132,7 +134,7 @@ export function CigaretteCard() {
           key={celebration.id}
           entering={FadeInDown.duration(220)}
           exiting={FadeOutUp.duration(180)}
-          pointerEvents="none"
+          pointerEvents="box-none"
           style={s.celebration}
         >
           <Text accessibilityLiveRegion="polite" style={s.celebrationText}>
@@ -140,6 +142,7 @@ export function CigaretteCard() {
           </Text>
         </Animated.View>
       )}
+      {undo && <Pressable disabled={busy} onPress={async()=>{if(saving.current)return;saving.current=true;setBusy(true);try{const latest=parseCigarettes(await AsyncStorage.getItem(CIGARETTES_KEY));const row=latest.find(r=>r.id===undo.id);if(row && row.remaining===undo.remaining){const restored=latest.map(r=>r.id===undo.id?{...r,remaining:r.remaining+1}:r);await AsyncStorage.setItem(CIGARETTES_KEY,JSON.stringify(restored));setRows(restored);}setUndo(null);}catch{Alert.alert("撤销失败","请重试");}finally{saving.current=false;setBusy(false);}}}><Text>剩 {undo.remaining} 根 · 撤销上次扣减</Text></Pressable>}
       <View style={s.row}>
         <Text style={s.title}>抽烟</Text>
         <Pressable

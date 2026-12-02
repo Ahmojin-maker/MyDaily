@@ -17,6 +17,7 @@ import {
 } from "../services/localBackup";
 
 export function LocalBackupPanel() {
+  const [pending,setPending]=useState<string|null>(null);
   const [key, setKey] = useState("");
   const [visible, setVisible] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -66,8 +67,11 @@ export function LocalBackupPanel() {
       const file = new File(picked.assets[0].uri);
       if (file.size > 20 * 1024 * 1024) throw new Error("备份文件超过 20MB");
       const text = await file.text();
-      const count = await restoreBackup(text, key.trim());
-      setMessage(`已合并备份中的 ${count} 条记录；当前较新的修改与删除保留。`);
+      const envelope=JSON.parse(text);
+      if(envelope.format!=="MyDailyBackup")throw new Error("不支持的备份文件");
+      const records=Object.values(envelope.snapshot?.records||{}) as {key:string;value:string|null}[];
+      setMessage(`待恢复备份 · ${envelope.createdAt || "日期未知"} · ${records.filter(r=>r.value!==null).length} 条可见记录${envelope.version===1 ? "（旧加密备份，解密后校验）" : ""}。包含 ${[...new Set(records.map(r=>r.key.startsWith("meal:")?"饮食":r.key.startsWith("food:")?"食物库":r.key.startsWith("subscription:")?"订阅":r.key.includes("runningPlan")?"跑步计划":r.key.includes("cigarettes")?"香烟库存":r.key.includes("gear")||r.key.includes("Accessories")?"装备":r.key.includes("token")||r.key.includes("url")?"连接设置":"偏好设置"))].join("、")}。合并时保留本机较新的修改与删除。`);
+      setPending(text);
     } catch (error) {
       Alert.alert(
         "恢复未完成",
@@ -80,9 +84,10 @@ export function LocalBackupPanel() {
   return (
     <View style={styles.card}>
       <Text style={styles.title}>本地备份与恢复</Text>
+      {pending && <View><Pressable disabled={busy} onPress={async()=>{setBusy(true);try{const count=await restoreBackup(pending,key.trim());setPending(null);setMessage(`已合并 ${count} 条记录，本机较新修改与删除保留。`);}catch(e){Alert.alert("恢复失败",(e as Error).message);}finally{setBusy(false);}}}><Text style={styles.link}>确认合并恢复</Text></Pressable><Pressable onPress={()=>setPending(null)}><Text>取消恢复</Text></Pressable></View>}
       <Text style={styles.text}>{message}</Text>
       <Text style={styles.text}>
-        备份包含饮食、自定义食物、订阅、头像、待办筛选、装备偏好及连接设置。佳明原始记录可重新读取，手机日历和提醒事项由系统保存。
+        备份包含饮食、自定义食物、订阅、头像、待办筛选、装备价格与配件、香烟库存、跑步计划及连接口令。佳明原始记录可重新读取，手机日历和提醒事项由系统保存。
       </Text>
       <Text style={styles.text}>
         新备份为普通 JSON

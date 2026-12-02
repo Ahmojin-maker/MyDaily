@@ -286,9 +286,11 @@ export const WorkoutDetailModal: React.FC<Props> = ({
           return parts.length === 2 ? parts[0] * 60 + parts[1] : NaN;
         })(),
   );
-  const valid = values.filter((v) => Number.isFinite(v) && v > 0);
+  const valid = values.filter((v,i) => Number.isFinite(v) && v > 0 && Math.abs(exactSplits[i]?.distance_km - 1) < .005);
   const fastest = cycling ? Math.max(...valid) : Math.min(...valid);
-  const slowest = cycling ? Math.min(...valid) : Math.max(...valid);
+  const plotted = values.filter(v=>Number.isFinite(v)&&v>0);
+  const scaleFastest = cycling ? Math.max(...plotted) : Math.min(...plotted);
+  const slowest = cycling ? Math.min(...plotted) : Math.max(...plotted);
 
   return (
     <Modal
@@ -706,11 +708,11 @@ export const WorkoutDetailModal: React.FC<Props> = ({
                         const isFastest =
                           Number.isFinite(value) &&
                           value > 0 &&
-                          value === fastest;
+                          value === fastest && Math.abs(exactSplits[idx]?.distance_km - 1) < .005;
                         const barPct =
                           !Number.isFinite(value) || value <= 0
                             ? 0
-                            : fastest === slowest
+                            : scaleFastest === slowest
                               ? 100
                               : Math.max(
                                   0,
@@ -721,7 +723,7 @@ export const WorkoutDetailModal: React.FC<Props> = ({
                                         (cycling
                                           ? value - slowest
                                           : slowest - value)) /
-                                        Math.abs(fastest - slowest),
+                                        Math.abs(scaleFastest - slowest),
                                   ),
                                 );
 

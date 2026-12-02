@@ -24,10 +24,12 @@ export function StrengthOverview({
   data,
   month,
   onSelectMonth,
+  onSelectDay,
 }: {
   data: GarminStrengthHubData;
   month: string;
   onSelectMonth: (month: string) => void;
+  onSelectDay?: (day:string)=>void;
 }) {
   const [width, setWidth] = useState(0);
   const selected = data.months.find((m) => m.month === month);
@@ -109,12 +111,12 @@ export function StrengthOverview({
               return (
                 <Pressable
                   disabled={day < 1}
-                  onPress={() => onSelectMonth(month)}
+                  onPress={() => onSelectDay?.(`${month}-${String(day).padStart(2,"0")}`)}
                   key={i}
                   accessibilityLabel={
                     day < 1
                       ? ""
-                      : `${month}-${day}，训练容量${d?.volume || 0}公斤次`
+                      : `${month}-${day}，${d?.missing ? "容量未知" : `训练容量${d?.volume || 0}公斤次`}`
                   }
                   style={{
                     width: size,
@@ -142,6 +144,7 @@ export function StrengthOverview({
 }
 
 export function MuscleDistribution({ data }: { data: GarminStrengthHubData }) {
+  const [showHelp,setShowHelp]=useState(false);
   const [period, setPeriod] = useState<"week" | "month" | "year">("month");
   const [offset, setOffset] = useState(0);
   const today = new Date();
@@ -248,10 +251,11 @@ export function MuscleDistribution({ data }: { data: GarminStrengthHubData }) {
           kg·次
         </Text>
         <MuscleBody values={regions} />
-        <Text style={s.hint}>
+        <Pressable onPress={()=>setShowHelp(!showHelp)}><Text style={s.hint}>ⓘ 容量与肌群统计说明</Text></Pressable>
+        {showHelp && <Text style={s.hint}>
           按佳明 ACTIVE
           有效组统计，肌群按动作类别映射，可能包含热身组；未知动作计入未分类。人体图按动作名称优先匹配主要参与肌群，一组可能涉及多个肌群；显示范围取决于佳明记录的动作明细。
-        </Text>
+        </Text>}
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
           {groups.map((g) => (
             <View

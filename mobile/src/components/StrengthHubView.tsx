@@ -23,6 +23,7 @@ export function StrengthHubView({
   onOpenWorkoutDetail: (id: string) => void;
   refreshVersion?: number;
 }) {
+  const [selectedDay,setSelectedDay]=useState<string|null>(null);
   const [data, setData] = useState<GarminStrengthHubData | null>(null);
 
   const [month, setMonth] = useState(() => {
@@ -67,9 +68,9 @@ export function StrengthHubView({
         {loading && <ActivityIndicator color="#34D399" />}
         <View style={s.row}>
           {[
-            [data?.count ?? 0, "累计训练（次）"],
-            [data?.total_hours ?? 0, "总时长（小时）"],
-            [data?.total_calories ?? 0, "总消耗（kcal）"],
+            [data?.count ?? "—", "累计训练（次）"],
+            [data?.total_hours ?? "—", "总时长（小时）"],
+            [data?.total_calories ?? "—", "总消耗（kcal）"],
           ].map(([value, label]) => (
             <View key={label} style={s.stat}>
               <Text style={s.value}>{value}</Text>
@@ -83,13 +84,15 @@ export function StrengthHubView({
         <StrengthOverview
           data={data}
           month={month}
+          onSelectDay={setSelectedDay}
           onSelectMonth={(m) => {
-            setMonth(m);
+            setMonth(m);setSelectedDay(null);
           }}
         />
       )}
       <View style={s.card}>
         <Text style={s.title}>{month} 训练记录</Text>
+        {selectedDay && <Pressable onPress={()=>setSelectedDay(null)}><Text style={s.hint}>{selectedDay} · 显示整月</Text></Pressable>}
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
@@ -125,7 +128,7 @@ export function StrengthHubView({
           style={{ maxHeight: 340 }}
           showsVerticalScrollIndicator
         >
-          {active?.workouts.map((w) => (
+          {active?.workouts.filter(w=>!selectedDay || w.date===selectedDay).map((w) => (
             <Pressable
               key={w.id}
               style={s.workout}

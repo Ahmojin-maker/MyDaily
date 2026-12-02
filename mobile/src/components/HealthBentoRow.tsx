@@ -128,7 +128,7 @@ export const HealthBentoRow: React.FC<Props> = ({
 
         <View style={styles.metricLine}>
           <Text style={styles.bigNum}>{heart?.latest_hr ?? "--"}</Text>
-          <Text style={styles.unitTxt}>当前</Text>
+          <Text style={styles.unitTxt}>{health?.date === new Date().toLocaleDateString("sv-SE") ? "最近一次" : "当日最后一次"}{heart?.latest_hr_at ? " · " + new Date(heart.latest_hr_at).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"}) : ""}</Text>
         </View>
 
         <View style={styles.hrvRow}>

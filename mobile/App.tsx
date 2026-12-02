@@ -150,6 +150,9 @@ function DashboardScreen() {
   const [sport, setSport] = useState<'running' | 'cycling' | 'strength'>('running');
   const [cyclingHub, setCyclingHub] = useState<GarminRunningHubData | null>(null);
   const [cyclingLoading, setCyclingLoading] = useState(true);
+  const consumedRefresh=useRef<Record<string,number>>({});
+  const [undoReminder,setUndoReminder]=useState<AppleReminderItem|null>(null);
+  useEffect(()=>{if(!undoReminder)return;const timer=setTimeout(()=>setUndoReminder(null),8000);return()=>clearTimeout(timer);},[undoReminder]);
   const [activeTab, setActiveTab] = useState<NavTabKey>('today');
   const [systemLists, setSystemLists] = useState<{ id: string; title: string }[]>([]);
   const [showCompleted, setShowCompleted] = useState(false);
@@ -225,13 +228,16 @@ function DashboardScreen() {
     const voiceTask=fetchVoiceNotes(dateStr).then(r=>{if(current())setVoiceNotes(r);});
     const subTask=local.then(()=>loadAndSyncSubscriptions()).then(r=>{if(current()){setSubscriptions(r.items);setIcloudSubSynced(r.icloudSynced);}});
     // A slow/failed source does not hold the other cards or the refresh spinner.
-    const results=await Promise.allSettled([appleTask,healthTask,voiceTask,subTask]);
+    void Promise.allSettled([appleTask,healthTask]).then(results=>{
+      if(!current())return;
+      const apple=results[0].status==="fulfilled"?results[0].value:null;
+      const garmin=results[1].status==="fulfilled"?results[1].value:null;
+      if(apple && garmin?.data)void fetchDailyBrief(dateStr,garmin.data,apple.events,apple.reminders,forceRefresh).then(value=>{if(current()&&value)setBrief(value);}).catch(()=>{});
+    });
+    await Promise.allSettled([appleTask,healthTask,voiceTask,subTask]);
     if(!current())return;
     setLoading(false);setRefreshing(false);
-    const apple=results[0].status==='fulfilled'?results[0].value:null;
-    const garmin=results[1].status==='fulfilled'?results[1].value:null;
-    if(apple && garmin?.data)void fetchDailyBrief(dateStr,garmin.data,apple.events,apple.reminders,forceRefresh)
-      .then(value=>{if(current() && value)setBrief(value);}).catch(()=>{});
+
   },[dateStr,loadGeneration]);
   useEffect(()=>{const timer=setTimeout(()=>void loadAll(false),0);return()=>clearTimeout(timer);},[loadAll]);
   useEffect(()=>subscribeStorage(keys=>{if(keys.some(k=>k==='mydaily_subscriptions_v1'||k==='mydaily_server_url_v1'||k==='mydaily_api_token_v1'))void loadAll(false);}),[loadAll]);
@@ -248,7 +254,9 @@ function DashboardScreen() {
     void Promise.resolve().then(()=>{
     if(!live)return;
     setBusy(true);
-    return fetchGarminRunningHub(sportsRefresh>0,sport,saved=>{if(live){setHub(saved);setBusy(false);}})
+    const force=(consumedRefresh.current[sport] ?? 0)<sportsRefresh;
+    consumedRefresh.current[sport]=sportsRefresh;
+    return fetchGarminRunningHub(force,sport,saved=>{if(live){setHub(saved);setBusy(false);}})
       .then(r=>{if(live && r.data)setHub(r.data);}).catch(()=>{})
       .finally(()=>{if(live)setBusy(false);});
     });
@@ -288,6 +296,7 @@ function DashboardScreen() {
     );
     try {
       await toggleAppleReminder(item.id, next);
+      setUndoReminder(next ? item : null);
     } catch (err: any) {
       Alert.alert('更新提醒事项失败', err?.message || '请检查权限');
       loadAll(false);
@@ -940,7 +949,7 @@ function DashboardScreen() {
         )}
 
         {activeTab === 'run' && (
-          <Animated.View key={sport} entering={ENTER_SPRING(0)} layout={LAYOUT_SPRING}>
+          <View>
             <View style={[styles.todoSegmentBar,{marginBottom:12}]}>
               {(['running','cycling','strength'] as const).map(value => (
                 <Pressable key={value} accessibilityRole="button" accessibilityState={{selected:sport === value}}
@@ -949,6 +958,7 @@ function DashboardScreen() {
                 </Pressable>
               ))}
             </View>
+            <Animated.View key={sport} entering={FadeIn.duration(150)}>
             {sport === 'strength' ? <StrengthHubView key={cacheRevision} refreshVersion={sportsRefresh} onOpenWorkoutDetail={setSelectedWorkoutId}/> : <RunningHubView
               predictions={health?.race_predictions}
               vo2max={health?.body?.vo2max}
@@ -959,7 +969,8 @@ function DashboardScreen() {
               onOpenWorkoutDetail={(id) => setSelectedWorkoutId(id)}
               onRefresh={handlePullRefresh}
             />}
-          </Animated.View>
+            </Animated.View>
+          </View>
         )}
 
         {activeTab === 'subs' && (
@@ -987,6 +998,7 @@ function DashboardScreen() {
       </ScrollView>
 
       {/* Bottom Floating Apple Liquid Glass Tab Bar */}
+      {undoReminder && <Pressable style={{position:"absolute",bottom:100,left:24,right:24,padding:14,backgroundColor:"#DCFCE7",borderRadius:14}} onPress={()=>{void handleToggleReminder({...undoReminder,completed:true});setUndoReminder(null);}}><Text>已完成「{undoReminder.title}」 · 撤销</Text></Pressable>}
       <LiquidGlassTabBar
         activeTab={activeTab}
         onSelectTab={tab => { if (tab === 'run') setSport('running'); setActiveTab(tab); }}

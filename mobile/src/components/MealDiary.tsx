@@ -278,6 +278,7 @@ export function MealDiary({
           setOpen(true);
         }}
       />
+      {entries.some(e=>e.sync!=="synced") && <Button title={`有 ${entries.filter(e=>e.sync!=="synced").length} 条饮食待同步 · 重试`} onPress={()=>{void syncMeals();}} />}
       <KeyboardAwareSheet
         visible={open}
         onClose={close}

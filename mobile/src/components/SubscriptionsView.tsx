@@ -652,11 +652,11 @@ export const SubscriptionsView: React.FC<Props> = ({
                     {sub.endDate
                       ? sub.daysRemaining < 0
                         ? `已于 ${sub.endDate} 到期`
-                        : `自定义到期日 ${sub.endDate} · 提前 ${sub.remindDaysBefore} 天提醒`
+                        : `${sub.endDate} 到期 · 还剩 ${sub.daysRemaining} 天`
                       : sub.cycle === "lifetime"
                         ? average === null
                           ? "日期或金额待补充"
-                          : `平均每月 ${sym}${average.toFixed(2)}`
+                          : `平均 ${sym}${average.toFixed(2)}/月`
                         : Number.isFinite(sub.daysRemaining)
                           ? `下次续费 ${sub.nextDateStr} · 提前 ${sub.remindDaysBefore} 天提醒`
                           : sub.nextDateStr}

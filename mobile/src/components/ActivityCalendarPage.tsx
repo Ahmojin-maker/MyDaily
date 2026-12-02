@@ -151,6 +151,7 @@ export function ActivityCalendarPage({
             onPress={() => {
               setDay(today);
               setMonth(today.slice(0, 7));
+
             }}
           >
             <Text style={styles.link}>今天</Text>
@@ -262,7 +263,7 @@ export function ActivityCalendarPage({
                       style={[
                         styles.cell,
                         day === date && styles.selected,
-                        (!date.startsWith(month) || date > today) && styles.dim,
+                        !date.startsWith(month) && styles.dim,
                       ]}
                     >
                       <Text style={styles.day}>{Number(date.slice(-2))}</Text>
@@ -303,20 +304,21 @@ export function ActivityCalendarPage({
                           其他运动
                         </Text>
                       ) : null}
-                      {dailyEvents.length > 0 ? (
+                      {dailyEvents.filter(e=>e.planned).map(e=><Text key={e.id} numberOfLines={2} style={[styles.event,{backgroundColor:"#EDE9FE",color:"#6D28D9"}]}>{e.title}</Text>)}
+                      {dailyEvents.filter(e=>!e.planned).length > 0 ? (
                         <Text
                           style={[
                             styles.event,
-                            dailyEvents[0].planned && {
+                            false && {
                               color: "#6D28D9",
                               backgroundColor: "#EDE9FE",
                             },
                           ]}
                           numberOfLines={1}
                         >
-                          {dailyEvents[0].title}
-                          {dailyEvents.length > 1
-                            ? ` +${dailyEvents.length - 1}`
+                          {dailyEvents.find(e=>!e.planned)?.title}
+                          {dailyEvents.filter(e=>!e.planned).length > 1
+                            ? ` +${dailyEvents.filter(e=>!e.planned).length - 1}`
                             : ""}
                         </Text>
                       ) : null}

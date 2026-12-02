@@ -342,6 +342,7 @@ def _parse_workout(act: dict[str, Any], enrichment: dict[str, Any] | None = None
         "date": date_part,
         "start_time": time_part,
         "duration_minutes": dur_min,
+        "duration_seconds": dur_sec,
         "duration_text": _format_duration_cn(dur_sec) or f"{dur_min}分",
         "distance_km": dist_km,
         "pace_text": pace_text,
@@ -962,9 +963,11 @@ def fetch_daily_health(client: Garmin, target_date: str | None = None) -> dict[s
 
     # --- 3. Parse Heart Rate & HRV ---
     latest_hr = None
+    latest_hr_at = None
     hr_values = hr_raw.get("heartRateValues") or []
     for pair in reversed(hr_values):
         if isinstance(pair, list) and len(pair) >= 2 and pair[1] is not None and pair[1] > 0:
+            latest_hr_at = datetime.fromtimestamp(float(pair[0]) / 1000, CN_TZ).isoformat() if pair[0] else None
             latest_hr = int(pair[1])
             break
 
@@ -981,6 +984,7 @@ def fetch_daily_health(client: Garmin, target_date: str | None = None) -> dict[s
     heart_summary = {
         "resting_hr": stats.get("restingHeartRate") or hr_raw.get("restingHeartRate"),
         "latest_hr": latest_hr,
+        "latest_hr_at": latest_hr_at,
         "min_hr": stats.get("minHeartRate") or hr_raw.get("minHeartRate"),
         "max_hr": stats.get("maxHeartRate") or hr_raw.get("maxHeartRate"),
         "abnormal_hr_alerts": stats.get("abnormalHeartRateAlertsCount") or 0,

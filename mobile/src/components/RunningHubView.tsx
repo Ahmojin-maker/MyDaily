@@ -614,6 +614,7 @@ export const RunningHubView: React.FC<Props> = ({
         </Animated.View>
       </View>
 
+      {hub?.fetched_at && <Text style={{fontSize:11,color:"#64748B"}}>上次同步 {hub.fetched_at.replace("T"," ").slice(0,16)}</Text>}
       {!cycling && <RunningPlanCard hub={hub} />}
       <GearCard items={gear} sport={sport} />
 
