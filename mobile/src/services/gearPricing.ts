@@ -17,7 +17,7 @@ export function parseGearPrices(raw: string | null): GearPrices {
     Array.isArray(value) ||
     Object.entries(value).some(([id, cents]) => !id || !validGearPrice(cents))
   )
-    throw new Error("跑鞋价格数据格式错误");
+    throw new Error("装备价格数据格式错误");
   return value;
 }
 export function parseGearPriceInput(input: string): number | null {

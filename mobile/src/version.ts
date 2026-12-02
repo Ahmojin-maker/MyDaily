@@ -1,4 +1,4 @@
-export const APP_VERSION = '1.27.1';
+export const APP_VERSION = '1.28.0';
 
 export interface DevelopmentAttribution {
   platform: string;
@@ -16,6 +16,24 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG_HISTORY: ChangelogEntry[] = [
+  {
+  "version": "1.28.0",
+  "date": "2026-12-02",
+  "development": [
+    {
+      "platform": "Antigravity",
+      "model": "Gemini 4 Neon",
+      "reasoning": "Medium",
+      "source": "当前会话系统配置"
+    }
+  ],
+  "title": "每公里成本排版优化、自行车价格与配件管理",
+  "changes": [
+    "跑鞋与自行车价格行将“每公里成本”改为高亮主字置于开头，后面紧跟小字显示购买价格。",
+    "自行车支持设置购买价格并自动计算每公里成本，支持 0 元免费与留空清除。",
+    "自行车新增配件与更换记录管理：支持记录内胎、外胎、后拨等配件更换情况与花费，以及码表、码表架等随车配件，并统计累计花费；数据保存在本机并纳入普通 JSON 手动备份与恢复校验。"
+  ]
+},
   {
   "version": "1.27.1",
   "date": "2026-12-02",

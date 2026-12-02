@@ -85,3 +85,7 @@ WorkoutDetail 的 strength_summary 复用 enrich_strength，仅对当前 activit
 ## v1.27.1：香烟快捷扣减与跑步摘要（2026-12-02）
 
 两个香烟按钮使用同一扣减函数，读取最新存储，保存完成才更新 UI，互斥提交并禁止负库存。跑步摘要使用 avg_pace；最快一公里只取实际 1km lap（容许浮点误差），不以 max_pace、短尾段或长 lap 按比例估算。下方三列指标仅影响跑步，不改骑行或健身。用户本次明确不打包 IPA，启动 Expo Go 公网预览。
+
+## v1.28.0：跑鞋成本排版、自行车价格与配件管理（2026-12-02）
+
+跑鞋与自行车共用 `mydaily.gearPrices.v1` 存储购买价格（人民币整数分），卡片展示改为“每公里成本”使用主高亮字置于开头、后面紧跟小字购买价格。自行车新增 `mydaily.bikeAccessories.v1` 按佳明自行车 UUID 存储配件与更换记录（区分 `replacement` 配件更换与 `accessory` 随车配件，含名称、花费、日期与备注），纳入 `cloudData` 严格校验与普通 JSON 手动备份，清理佳明缓存不删除。功能版推送 `main` 同步触发未签名 Release IPA 构建（`macos-26-intel`），保持原 `com.ahmojin.mydaily`。

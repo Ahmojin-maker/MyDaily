@@ -10,12 +10,12 @@ vm.runInNewContext(`(function(require,module,exports){${source}\n})`,{console,pr
  const key='mydaily_running_hub_cache_v1';values.set(key,JSON.stringify({count:4}));
  let preview;const request=api.fetchGarminRunningHub(false,'running',value=>preview=value);
  await new Promise(r=>setImmediate(r));assert.equal(preview.count,4,'saved sport data is delivered before network responds');
- for(const k of ['mydaily_subscriptions_v1','mydaily.mealDiary.v1','runnerAvatar','mydaily_api_token_v1','mydaily.strengthDisplay.records','mydaily.gearPrices.v1'])values.set(k,'preserve');
+ for(const k of ['mydaily_subscriptions_v1','mydaily.mealDiary.v1','runnerAvatar','mydaily_api_token_v1','mydaily.strengthDisplay.records','mydaily.gearPrices.v1','mydaily.bikeAccessories.v1'])values.set(k,'preserve');
  values.set('mydaily_calendar_2026-11','{}');values.set('mydaily_strength_hub_v3','{}');
  let events=0;cache.subscribeGarminReset(()=>events++);
  await cache.clearLocalGarminCache();assert.equal(events,1);assert(!values.has(key));assert(!values.has('mydaily_calendar_2026-11'));assert(!values.has('mydaily_strength_hub_v3'));
  finishNetwork(response({count:999}));await request;assert(!values.has(key),'old in-flight response cannot recreate deleted cache');
- for(const k of ['mydaily_subscriptions_v1','mydaily.mealDiary.v1','runnerAvatar','mydaily_api_token_v1','mydaily.strengthDisplay.records','mydaily.gearPrices.v1'])assert.equal(values.get(k),'preserve');
+ for(const k of ['mydaily_subscriptions_v1','mydaily.mealDiary.v1','runnerAvatar','mydaily_api_token_v1','mydaily.strengthDisplay.records','mydaily.gearPrices.v1','mydaily.bikeAccessories.v1'])assert.equal(values.get(k),'preserve');
  const epoch=cache.garminCacheEpoch();await cache.writeGarminCache(key,{count:5},epoch);assert.equal((await cache.readGarminCache(key)).count,5);
  await cache.clearLocalGarminCache();await cache.writeGarminCache(key,{count:888},epoch);assert(!values.has(key));
  values.set('mydaily_garmin_cache_2026-12-02',JSON.stringify({date:'2026-12-02'}));values.set('mydaily_subscriptions_v1','[]');
