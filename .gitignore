@@ -31,3 +31,6 @@ MyDaily-Backup-*.json
 *.mobileprovision
 *.pem
 *.key
+
+# Local deliverables and private audit archives (never upload)
+local-artifacts/

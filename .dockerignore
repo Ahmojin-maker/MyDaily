@@ -11,3 +11,6 @@ backend/sample_today_garmin.json
 __pycache__/
 *.bat
 *.ps1
+
+# Local deliverables and private audit archives (never upload)
+local-artifacts/
