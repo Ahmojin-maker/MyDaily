@@ -108,3 +108,9 @@ WorkoutDetail 的 strength_summary 复用 enrich_strength，仅对当前 activit
 详见 [本机跑步计划](running-plan.md)。本机计划纳入普通JSON备份，使用现有同步存储的版本记录，但不启用云同步。骑行原始FIT细采样分段替代整圈均值，详情缓存v6。健身双卡与月度内部滚动、香烟成功扣减反馈、装备价格同行与独立警告、跑骑摘要统一同步完成。
 
 本版开发来源 Codex / GPT-6 / 推理强度未提供，来源为当前会话系统身份；不沿用历史模型。发布统一先Expo，只有用户明确“可以构建IPA”才手动运行构建，本版不构建IPA；此规则优先于上文旧版自动构建说明。
+
+## v1.30.0：内置桌面图标（2026-12-03）
+
+用户提供的11款图案经本机 Photo Smart Crop 裁为正方形，原图与1024像素裁剪成品留在本机，仓库仅包含去除元数据的256像素选择页预览及120/180像素原生图标。`MyDailyAppearance` 本地 Expo 模块由 autolinking 加载，podspec 的 `s.resources` 将 `MyDailyPhotoNN@2x/@3x.png` 放到主应用 bundle；app.json 的 CFBundleIcons.CFBundleAlternateIcons 以 Photo01–Photo11 注册。默认图标标识为 default，原生调用转换为 nil。选择页读取 UIApplication.alternateIconName，并在系统回调成功后读取实际状态；切换请求互斥，回到前台重新读取。图标偏好属于当前安装的系统状态，不自动随个人备份恢复或远程写入。Expo Go/非iOS仅显示预览。
+
+桌面实际切换必须在包含原生模块的新IPA上验证。Windows 无法执行iOS原生编译，检查使用 Expo 配置解析、autolinking、资源尺寸/引用与服务分支测试；发布仍先提供Expo，用户明确要求才构建IPA。自签时沿用原 bundleIdentifier，原始截图和本机裁剪路径不打包。

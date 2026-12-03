@@ -2,7 +2,7 @@
   "expo": {
     "name": "MyDaily",
     "slug": "mydaily",
-    "version": "1.29.2",
+    "version": "1.30.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -17,7 +17,77 @@
         "NSRemindersUsageDescription": "MyDaily 需要读取您的苹果提醒事项，以便展示今日待办并支持勾选完成。",
         "NSRemindersFullAccessUsageDescription": "MyDaily 需要访问您的苹果提醒事项，以便展示今日待办、勾选完成及写入语音速记待办。",
         "NSMicrophoneUsageDescription": "MyDaily 需要使用麦克风进行语音速记，并交由 AI 总结待办。",
-        "LSSupportsOpeningDocumentsInPlace": true
+        "LSSupportsOpeningDocumentsInPlace": true,
+        "CFBundleIcons": {
+          "CFBundleAlternateIcons": {
+            "Photo01": {
+              "CFBundleIconFiles": [
+                "MyDailyPhoto01"
+              ],
+              "UIPrerenderedIcon": false
+            },
+            "Photo02": {
+              "CFBundleIconFiles": [
+                "MyDailyPhoto02"
+              ],
+              "UIPrerenderedIcon": false
+            },
+            "Photo03": {
+              "CFBundleIconFiles": [
+                "MyDailyPhoto03"
+              ],
+              "UIPrerenderedIcon": false
+            },
+            "Photo04": {
+              "CFBundleIconFiles": [
+                "MyDailyPhoto04"
+              ],
+              "UIPrerenderedIcon": false
+            },
+            "Photo05": {
+              "CFBundleIconFiles": [
+                "MyDailyPhoto05"
+              ],
+              "UIPrerenderedIcon": false
+            },
+            "Photo06": {
+              "CFBundleIconFiles": [
+                "MyDailyPhoto06"
+              ],
+              "UIPrerenderedIcon": false
+            },
+            "Photo07": {
+              "CFBundleIconFiles": [
+                "MyDailyPhoto07"
+              ],
+              "UIPrerenderedIcon": false
+            },
+            "Photo08": {
+              "CFBundleIconFiles": [
+                "MyDailyPhoto08"
+              ],
+              "UIPrerenderedIcon": false
+            },
+            "Photo09": {
+              "CFBundleIconFiles": [
+                "MyDailyPhoto09"
+              ],
+              "UIPrerenderedIcon": false
+            },
+            "Photo10": {
+              "CFBundleIconFiles": [
+                "MyDailyPhoto10"
+              ],
+              "UIPrerenderedIcon": false
+            },
+            "Photo11": {
+              "CFBundleIconFiles": [
+                "MyDailyPhoto11"
+              ],
+              "UIPrerenderedIcon": false
+            }
+          }
+        }
       }
     },
     "plugins": [

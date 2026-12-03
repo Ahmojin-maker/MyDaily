@@ -1,8 +1,8 @@
+import { Personalization } from "./Personalization";
 import React, { useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
-  Image,
   StyleSheet,
   Text,
   TextInput,
@@ -174,26 +174,6 @@ function VersionUpdates() {
             </View>
           ))
         : null}
-    </View>
-  );
-}
-function Personalization() {
-  return (
-    <View style={styles.card}>
-      <Text style={styles.heading}>应用外观</Text>
-      <View style={styles.row}>
-        <Image
-          source={require("../../assets/icon.png")}
-          style={styles.iconPreview}
-        />
-        <View style={styles.grow}>
-          <Text style={styles.heading}>MyDaily</Text>
-          <Text style={styles.hint}>默认应用名称与图标</Text>
-        </View>
-      </View>
-      <Text style={styles.hint}>
-        桌面名称修改与内置图标切换暂未开放，后续更新再加入。
-      </Text>
     </View>
   );
 }

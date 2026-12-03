@@ -1,4 +1,4 @@
-export const APP_VERSION = '1.29.2';
+export const APP_VERSION = '1.30.0';
 
 export interface DevelopmentAttribution {
   platform: string;
@@ -16,6 +16,27 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG_HISTORY: ChangelogEntry[] = [
+{
+  "version": "1.30.0",
+  "date": "2026-12-03",
+  "title": "内置图片图标与桌面切换",
+  "development": [
+    {
+      "platform": "Codex",
+      "model": "gpt-6.1-sol",
+      "reasoning": "未提供",
+      "source": "当前会话开发者明确提供模型标识，推理强度未提供"
+    }
+  ],
+  "changes": [
+    "新增内置桌面图标选择：保留默认图标，并加入用户提供的 11 款图片，在设置 → 个性化中预览或切换。",
+    "使用已安装的 Photo Smart Crop 在本地裁剪，移除截图状态栏和播放器界面；横竖图按人物主体取景，第10张调整画面以避免截断的边缘文字；原图保留在本机。",
+    "为桌面图标生成无透明通道的 120/180 像素 PNG，并为选择页生成 256 像素预览；另在本机保留1024像素裁剪成品。原图分辨率较低的素材保持原有画质，不生成新细节。",
+    "iOS 原生模块通过系统公开接口切换图标，读取系统实际状态后才标记正在使用，支持恢复默认、前台状态刷新、重复点击互斥和错误反馈，避免界面显示与桌面不一致。",
+    "Expo Go 和浏览器提供图标效果预览，实际桌面切换需安装包含原生模块的新IPA；新增素材与模块已纳入构建配置。",
+    "本次不自动构建IPA。裁剪中间文件、原始截图和本机路径不提交，提交仅包含处理后的图标和实现代码。"
+  ]
+},
 {
   "version": "1.29.2",
   "date": "2026-12-03",
