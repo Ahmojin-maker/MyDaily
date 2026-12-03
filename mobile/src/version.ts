@@ -1,4 +1,4 @@
-export const APP_VERSION = '1.29.1';
+export const APP_VERSION = '1.29.2';
 
 export interface DevelopmentAttribution {
   platform: string;
@@ -16,6 +16,24 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG_HISTORY: ChangelogEntry[] = [
+{
+  "version": "1.29.2",
+  "date": "2026-12-03",
+  "development": [
+    {
+      "platform": "Codex",
+      "model": "gpt-6.1-sol",
+      "reasoning": "未提供",
+      "source": "当前会话开发者明确提供模型标识，推理强度未提供"
+    }
+  ],
+  "title": "公开前敏感信息防护",
+  "changes": [
+    "公开前审计当前文件与完整 Git 历史、Actions 日志及 IPA 产物，凭据与健康缓存保留在本机或 Render 私密环境。",
+    "修复云端配置导出脚本将 API_SECRET_TOKEN 打印到控制台的问题，口令仅写入已忽略的本机 render_secrets.env 文件，避免构建日志收录。",
+    "新增忽略 Agent 连接文件、原始训记 Skill、个人导出备份及签名证书/私钥，避免后续误提交。"
+  ]
+},
 {
   "version": "1.29.1",
   "date": "2026-12-02",

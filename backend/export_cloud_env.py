@@ -46,7 +46,7 @@ def main() -> int:
     print("=" * 60)
     print("✅ 云端一键粘贴配置文件已生成！")
     print(f"📄 文件位置：{OUT_FILE}")
-    print(f"🔐 已为你自动生成云端专属安全口令 (API_SECRET_TOKEN)：{api_token}")
+    print("🔐 云端访问口令已写入本机配置文件，请勿将该文件上传到 GitHub。")
     print(f"🎫 佳明免登录凭证已打包：{'是' if token_compact else '否'}")
     print("=" * 60)
     return 0

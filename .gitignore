@@ -21,3 +21,13 @@ node_modules/
 .expo/
 dist/
 *.ipa
+
+# Private connections, signing material and exported user backups
+agent-connection.json
+xunji-all-skills.md
+MyDaily-Backup-*.json
+*.p12
+*.pfx
+*.mobileprovision
+*.pem
+*.key
